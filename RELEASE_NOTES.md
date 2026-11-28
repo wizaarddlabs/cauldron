@@ -1,3 +1,29 @@
+# Cauldron v0.8.1
+
+## Improved
+
+- **Comet and MediaFusion instances are configurable.** `COMET_URL` and
+  `MEDIAFUSION_URL` point Cauldron at your own instances (for example
+  `http://comet:8001` on a shared Docker network). A full addon URL with a
+  config path, or one ending in `/manifest.json`, also works. Set either to an
+  empty value to turn that source off. Defaults are unchanged.
+
+## Security and dependencies
+
+- Updated dependencies, including security fixes in python-multipart,
+  Starlette (via FastAPI 0.165), Jinja2 3.1.6 and cryptography 50.
+  Also updated: uvicorn, httpx, pydantic, pydantic-settings, redis,
+  beautifulsoup4, parsett and rapidfuzz.
+- Dependabot now proposes weekly updates for Python packages, GitHub Actions
+  and the Docker base image.
+
+## Project
+
+- Releases are created automatically: when a merge to `main` bumps the version,
+  CI tags that commit, creates the GitHub release from these notes and
+  publishes the versioned image. This avoids release tags that point at the
+  commit before the release.
+
 # Cauldron v0.8.0
 
 Based on feedback from the r/StremioAddons announcement thread (including the ext.to request).
