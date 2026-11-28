@@ -464,8 +464,22 @@ pytest
 ```
 
 `requirements.txt` holds runtime dependencies only; test and lint tools live in
-`requirements-dev.txt`. The release version is defined once, in
-`app/__init__.py`.
+`requirements-dev.txt`. Dependabot opens weekly update PRs for both, the
+GitHub Actions and the Docker base image.
+
+## Releases
+
+The release version is defined once, in `app/__init__.py`. To release:
+
+1. Bump `__version__` and add a `# Cauldron v<version>` section at the top of
+   `RELEASE_NOTES.md` in the same PR (a test checks that the notes exist).
+2. Merge the PR.
+
+When the merge reaches `main`, the publish workflow runs the tests, creates the
+`v<version>` tag and GitHub release on that merge commit with the notes from
+`RELEASE_NOTES.md`, and publishes the image as `latest`, `<version>` and
+`v<version>`. Don't create the release by hand: a release made before the merge
+tags the previous commit.
 
 ---
 
@@ -803,6 +817,9 @@ Cauldron can aggregate results from the following sources:
 * **EZTV** — series-focused API search.
 * **Bitsearch** — API-backed search with local request caching.
 * **Torrin** — Torrin aggregation/search integration.
+* **Comet** and **MediaFusion** — Stremio addons queried by IMDb ID. They
+  default to the public forthewizards.uk instances; set `COMET_URL` /
+  `MEDIAFUSION_URL` to use your own, or to an empty value to turn one off.
 * **Zilean** *(optional)* — self-hosted hash-list metadata source.
 * **Prowlarr** *(optional)* — every indexer enabled in your own Prowlarr,
   e.g. **EXT (ext.to)** and other Cloudflare-protected sites via Prowlarr's

@@ -53,7 +53,7 @@ class MediaFusionScraper(Scraper):
     name = "mediafusion"
 
     def __init__(self) -> None:
-        self.base_url = "https://mediafusion.forthewizards.uk"
+        self.base_url = settings.addon_base_url(settings.mediafusion_url)
         self.timeout = settings.scrape_timeout_seconds
 
     async def search(
@@ -71,7 +71,7 @@ class MediaFusionScraper(Scraper):
         MediaFusion is ID-driven, so an IMDb ID is required.
         """
 
-        if not imdb_id:
+        if not self.base_url or not imdb_id:
             return []
 
         imdb_id = str(imdb_id).strip()
