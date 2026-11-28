@@ -1,5 +1,13 @@
 name: Publish Cauldron image
 
+# On every push to main: run the tests, then publish the "latest" image.
+# When that push changes the version in app/__init__.py (and no v<version>
+# tag exists yet), also create the v<version> tag and GitHub release on that
+# exact commit, with notes from RELEASE_NOTES.md, and publish the image under
+# the version tags too. Releases no longer need to be created by hand.
+#
+# Pushing a v* tag yourself still publishes that version's image.
+
 on:
   push:
     branches:
@@ -20,8 +28,55 @@ jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  release:
     needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      created: ${{ steps.create.outputs.created }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(python3 -c 'import app; print(app.__version__)')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version in app/__init__.py: $version"
+
+      - name: Create tag and release if new
+        id: create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists; nothing to release."
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          python3 scripts/release_notes.py "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" \
+            --target "$GITHUB_SHA" \
+            --title "Cauldron $tag" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest
+          echo "created=true" >> "$GITHUB_OUTPUT"
+          echo "Created release $tag on $GITHUB_SHA"
+
+  publish:
+    needs: [test, release]
+    # release is skipped for tag pushes and manual runs; still publish then.
+    if: >-
+      always() &&
+      needs.test.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -46,6 +101,8 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern=v{{version}}
+            type=raw,value=${{ needs.release.outputs.version }},enable=${{ needs.release.outputs.created == 'true' }}
+            type=raw,value=v${{ needs.release.outputs.version }},enable=${{ needs.release.outputs.created == 'true' }}
 
       - name: Build and publish image
         uses: docker/build-push-action@v6
