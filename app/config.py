@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     zilean_enabled: bool = False
     zilean_url: str = "http://zilean:8181"
     zilean_max_results: int = 100
+    # Comet / MediaFusion Stremio addons queried by IMDb ID. Set to another
+    # instance (e.g. http://comet:8001 on a shared Docker network), or to an
+    # empty value to stop using that source. A full addon URL with a config
+    # path, or one ending in /manifest.json, also works.
+    comet_url: str = "https://comet.forthewizards.uk"
+    mediafusion_url: str = "https://mediafusion.forthewizards.uk"
     # Prowlarr (optional): searches every indexer enabled there, e.g. EXT /
     # ext.to via Prowlarr's FlareSolverr proxy. Disabled unless URL and key
     # are both set.
@@ -75,6 +81,14 @@ class Settings(BaseSettings):
         validation_alias="CORS_ORIGINS",
         description="Allowed CORS origins",
     )
+
+    @staticmethod
+    def addon_base_url(url: str | None) -> str:
+        """Normalise a Stremio addon URL to the base that /stream/... is added to."""
+        base = (url or "").strip().rstrip("/")
+        if base.endswith("/manifest.json"):
+            base = base[: -len("/manifest.json")]
+        return base.rstrip("/")
 
     @property
     def cors_origins(self) -> list[str]:
