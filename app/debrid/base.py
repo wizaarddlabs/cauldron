@@ -6,6 +6,32 @@ Adding a new provider = subclass this and implement the four methods.
 from abc import ABC, abstractmethod
 
 from app.models import CacheStatus, ResolveResponse
+from app.season_packs import pick_episode_file
+
+
+class EpisodeNotInPack(LookupError):
+    """The torrent's files are listed, but none is the requested episode."""
+
+
+def file_entry(file: dict) -> tuple[str, int | None]:
+    """(path or name, size in bytes) of one provider file record."""
+
+    name = (
+        file.get("path")
+        or file.get("name")
+        or file.get("filename")
+        or file.get("short_name")
+        or file.get("n")
+        or ""
+    )
+    size = file.get("bytes") or file.get("size") or file.get("s")
+
+    try:
+        size = int(size) if size is not None else None
+    except (TypeError, ValueError):
+        size = None
+
+    return str(name), size
 
 
 class DebridClient(ABC):
@@ -41,3 +67,31 @@ class DebridClient(ABC):
     ) -> ResolveResponse:
         """Resolve a direct, unrestricted streaming/download link for a file."""
         raise NotImplementedError
+
+    async def playable_files(self, torrent_id: str) -> list[tuple[str, int | None]]:
+        """
+        The files ``get_playback_link``'s ``file_index`` counts, in that
+        order, as (path or name, size). Providers whose index doesn't follow
+        ``list_files`` override this.
+        """
+
+        return [file_entry(f) for f in await self.list_files(torrent_id) if isinstance(f, dict)]
+
+    async def get_episode_playback_link(
+        self, torrent_id: str, season: int, episode: int
+    ) -> ResolveResponse:
+        """Playback link for one episode's file inside a season pack."""
+
+        files = await self.playable_files(torrent_id)
+
+        if not files:
+            raise RuntimeError("Torrent files not listed yet (still adding?)")
+
+        index = pick_episode_file(files, season, episode)
+
+        if index is None:
+            raise EpisodeNotInPack(
+                f"S{season:02d}E{episode:02d} is not in this torrent's {len(files)} files"
+            )
+
+        return await self.get_playback_link(torrent_id, file_index=index)

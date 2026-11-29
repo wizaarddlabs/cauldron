@@ -106,7 +106,8 @@ For movies, Cauldron validates:
 * Numbered sequels are rejected when they do not match the requested movie.
 * Unrelated titles containing the requested title are rejected.
 * Release metadata is tolerated after the title.
-* Requested years are validated when available.
+* The release year must be within one year of the catalogue year, so
+  *Blade Runner 2049* isn't returned for *Blade Runner* (1982).
 
 For series, Cauldron validates:
 
@@ -114,6 +115,12 @@ For series, Cauldron validates:
 * Season/episode information is validated.
 * `S01E01`, `S1E1`, `1x01`, and similar formats are supported.
 * Unrelated titles containing the requested title are rejected.
+* Season packs (`S03`, `Season 3`, `S01-S03`, `Complete Series`) for the
+  requested season are shown when **Allow season packs** is on. With a
+  debrid provider, playback picks the requested episode's file out of the
+  pack (`S03E05`, `3x05`, or `E05` inside a season folder); samples and
+  extras are skipped. P2P streams skip packs, since Stremio would play an
+  arbitrary file.
 
 For example, a request for:
 
@@ -705,7 +712,9 @@ app/debrid/base.py
 
 Then:
 
-1. Create the provider implementation.
+1. Create the provider implementation. If `get_playback_link`'s
+   `file_index` doesn't count the files in `list_files` order, override
+   `playable_files` so season-pack playback picks the right file.
 2. Register it in `app/debrid/factory.py`.
 3. Add the provider to the `DebridProvider` enum in `app/models.py`.
 4. Add any required configuration variables to `.env.example`.

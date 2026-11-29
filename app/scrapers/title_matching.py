@@ -9,6 +9,7 @@ import unicodedata
 
 from app.filtering.matchers import NON_LANGUAGE_TAGS, detect_languages
 from app.models import TorrentResult
+from app.season_packs import pack_covers_season
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,16 @@ _RELEASE_NOISE = {
 }
 
 
-def _clean_title_tokens(value: str | None) -> list[str]:
+def _clean_title_tokens(
+    value: str | None,
+    catalog_year: int | None = None,
+) -> list[str]:
+    """
+    Title tokens without release noise and years. With the catalogue year
+    known, only that year is dropped: other four-digit numbers are part of
+    the title ("Blade Runner 2049", "Wonder Woman 1984").
+    """
+
     tokens = _title_tokens(value)
 
     return [
@@ -146,7 +156,10 @@ def _clean_title_tokens(value: str | None) -> list[str]:
         for token in tokens
         if token not in _RELEASE_NOISE
         and not re.fullmatch(r"\d{3,4}p", token)
-        and not re.fullmatch(r"\d{4}", token)
+        and not (
+            re.fullmatch(r"\d{4}", token)
+            and (catalog_year is None or int(token) == catalog_year)
+        )
     ]
 
 
@@ -233,6 +246,7 @@ def _title_matches_movie(
     requested_title: str,
     result_title: str,
     requested_year: int | None = None,
+    catalog_year: int | None = None,
 ) -> bool:
     """
     Strict movie release matching.
@@ -276,7 +290,7 @@ def _title_matches_movie(
             -> REJECT
     """
 
-    requested_tokens = _clean_title_tokens(requested_title)
+    requested_tokens = _clean_title_tokens(requested_title, catalog_year)
     result_tokens = _title_tokens(result_title)
 
     if not requested_tokens or not result_tokens:
@@ -325,6 +339,16 @@ def _title_matches_movie(
         if (
             requested_year is not None
             and release_year != requested_year
+        ):
+            return False
+
+        # The catalogue year (from Cinemeta) is not always the release
+        # name's year, so allow one year either way. Anything further off is
+        # another film: "Blade Runner 2049" for Blade Runner (1982), or
+        # "Halloween 1978" for Halloween (2018).
+        if (
+            catalog_year is not None
+            and abs(release_year - catalog_year) > 1
         ):
             return False
 
@@ -437,6 +461,20 @@ def _title_matches_movie(
 # ---------------------------------------------------------
 
 
+_SEASON_PACK_WORDS = {
+    "season",
+    "seasons",
+    "saison",
+    "saisons",
+    "temporada",
+    "temporadas",
+    "stagione",
+    "stagioni",
+    "complete",
+    "integrale",
+}
+
+
 def _title_matches_series(
     requested_title: str,
     result_title: str,
@@ -508,6 +546,11 @@ def _title_matches_series(
             token,
             re.IGNORECASE,
         ):
+            metadata_started = True
+            continue
+
+        # Season-pack markers: S03, Season 3, Saison 2, Complete.
+        if re.fullmatch(r"s\d{1,2}", token) or token in _SEASON_PACK_WORDS:
             metadata_started = True
             continue
 
@@ -722,6 +765,13 @@ def result_matches_request(
             season,
             episode,
         ):
+            # Season packs for the requested season are kept here; the
+            # "Allow season packs" setting decides later whether they're
+            # shown, and playback picks the episode's file from the pack.
+            if pack_covers_season(result_title, season):
+                logger.debug("SEASON PACK ACCEPT: S%s -> %r", season, result_title)
+                return True
+
             logger.debug(
                 "EPISODE FILTER REJECT: S%sE%s -> %r",
                 season,
@@ -741,7 +791,11 @@ def result_matches_request(
             _title_matches_movie(
                 title,
                 result_title,
-                requested_year=_extract_year(title),
+                # A year-like number in the title ("Blade Runner 2049",
+                # "Wonder Woman 1984") is not the release year; with the
+                # catalogue year known, check against that instead.
+                requested_year=None if year else _extract_year(title),
+                catalog_year=year,
             )
             for title in titles
         ):

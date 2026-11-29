@@ -1,0 +1,190 @@
+"""
+Season packs: recognise them in release names, and pick the requested
+episode's file out of a pack's file list at playback.
+
+A pack is a release for one or more whole seasons rather than an episode:
+
+    The.Bear.S03.1080p.WEB.H264          season 3
+    The Bear Season 3 Complete 1080p     season 3
+    The.Bear.S01-S03.1080p               seasons 1-3
+    Show Seasons 1 to 4 1080p            seasons 1-4
+    Show Complete Series 1080p           every season
+    Serie Saison 2 FRENCH 1080p          season 2
+
+A name with an episode marker (S03E01, 3x01) is an episode release, not a
+pack.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import PurePosixPath
+
+# Every season (a complete-series pack with no season numbers).
+ALL_SEASONS = frozenset({-1})
+
+_EPISODE_MARKER = re.compile(
+    r"(?<![a-z0-9])(?:s\d{1,2}[ ._-]?e\d{1,3}|\d{1,2}x\d{2,3})(?![0-9])",
+    re.IGNORECASE,
+)
+
+_SEASON_WORD = r"(?:seasons?|saisons?|temporadas?|stagion[ei])"
+
+# S01-S03, S01-03, S01 - S03, S01.S03 (a range of season tokens)
+_S_RANGE = re.compile(
+    r"(?<![a-z0-9])s(\d{1,2})(?:[ ._]*(?:-|to|a)[ ._]*s?|[ ._-]*s)(\d{1,2})(?![0-9a-z])",
+    re.IGNORECASE,
+)
+# Season 1-3, Seasons 1 to 3, Saison 1 a 3
+_WORD_RANGE = re.compile(
+    rf"(?<![a-z0-9]){_SEASON_WORD}[ ._-]*(\d{{1,2}})[ ._-]*(?:-|to|a|&|and)[ ._-]*(\d{{1,2}})(?![0-9])",
+    re.IGNORECASE,
+)
+# S03 (on its own, not S03E01)
+_S_SINGLE = re.compile(r"(?<![a-z0-9])s(\d{1,2})(?![0-9a-z])", re.IGNORECASE)
+# Season 3, Saison 03
+_WORD_SINGLE = re.compile(rf"(?<![a-z0-9]){_SEASON_WORD}[ ._-]*(\d{{1,2}})(?![0-9])", re.IGNORECASE)
+
+_COMPLETE_SERIES = re.compile(
+    r"(?<![a-z0-9])(?:complete[ ._-]*(?:series|collection|box[ ._-]*set)|series[ ._-]*complete|"
+    r"int[eé]grale|serie[ ._-]*completa)(?![a-z])",
+    re.IGNORECASE,
+)
+
+
+def pack_seasons(title: str | None) -> frozenset[int] | None:
+    """
+    The seasons a season-pack release covers, ``ALL_SEASONS`` for a
+    complete-series pack without season numbers, or ``None`` if the name is
+    not a season pack.
+    """
+
+    title = str(title or "")
+
+    if not title or _EPISODE_MARKER.search(title):
+        return None
+
+    seasons: set[int] = set()
+
+    for pattern in (_S_RANGE, _WORD_RANGE):
+        for match in pattern.finditer(title):
+            first, last = int(match.group(1)), int(match.group(2))
+            if 0 < first <= last <= first + 50:
+                seasons.update(range(first, last + 1))
+
+    for pattern in (_S_SINGLE, _WORD_SINGLE):
+        for match in pattern.finditer(title):
+            number = int(match.group(1))
+            if number > 0:
+                seasons.add(number)
+
+    if seasons:
+        return frozenset(seasons)
+
+    if _COMPLETE_SERIES.search(title):
+        return ALL_SEASONS
+
+    return None
+
+
+def is_season_pack(title: str | None) -> bool:
+    return pack_seasons(title) is not None
+
+
+def pack_covers_season(title: str | None, season: str | int | None) -> bool:
+    """True if ``title`` is a season pack that includes ``season``."""
+
+    seasons = pack_seasons(title)
+
+    if seasons is None:
+        return False
+
+    if seasons is ALL_SEASONS:
+        return True
+
+    try:
+        return int(season) in seasons
+    except (TypeError, ValueError):
+        return False
+
+
+# ---------------------------------------------------------
+# EPISODE FILE SELECTION
+# ---------------------------------------------------------
+
+_VIDEO_EXTENSIONS = {
+    ".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg",
+}
+
+_SAMPLE = re.compile(r"(?<![a-z])(?:sample|trailer|extras?|featurettes?)(?![a-z])", re.IGNORECASE)
+
+
+def _episode_file_patterns(season: int, episode: int) -> list[re.Pattern]:
+    """Strongest first: explicit SxxEyy / NxNN, then a bare episode number."""
+
+    exact = [
+        # S03E05, S3E5, S03.E05, S03E04E05 / S03E04-E05 (multi-episode files)
+        rf"(?<![a-z0-9])s0*{season}[ ._-]?(?:e\d{{1,3}}[ ._-]?-?)*e0*{episode}(?!\d)",
+        rf"(?<![a-z0-9])0*{season}x0*{episode}(?!\d)",
+    ]
+    loose = [
+        # Episode 5, Ep05, E05 (inside a single-season pack)
+        rf"(?<![a-z0-9])(?:episode|ep|e)[ ._-]?0*{episode}(?!\d)",
+    ]
+    return [re.compile(p, re.IGNORECASE) for p in exact], [
+        re.compile(p, re.IGNORECASE) for p in loose
+    ]
+
+
+def pick_episode_file(
+    files: list[tuple[str, int | None]],
+    season: str | int,
+    episode: str | int,
+) -> int | None:
+    """
+    Index (into ``files``) of the requested episode's video file, or None.
+
+    ``files`` is a list of ``(path_or_name, size_bytes)``. Explicit
+    SxxEyy / NxNN names win over bare episode numbers; samples and extras
+    are skipped; among several matches the largest file wins.
+    """
+
+    try:
+        season_num, episode_num = int(season), int(episode)
+    except (TypeError, ValueError):
+        return None
+
+    exact, loose = _episode_file_patterns(season_num, episode_num)
+
+    def is_candidate(name: str) -> bool:
+        suffix = PurePosixPath(name.lower()).suffix
+        return (not suffix or suffix in _VIDEO_EXTENSIONS) and not _SAMPLE.search(name)
+
+    def other_season(path: str) -> bool:
+        # A bare "E05" only counts when the path doesn't name another season.
+        return any(
+            int(match.group(1)) != season_num
+            for match in re.finditer(r"(?<![a-z0-9])(?:s|season[ ._-]*)0*(\d{1,2})(?![0-9])", path, re.I)
+        )
+
+    for patterns, strict in ((exact, True), (loose, False)):
+        matches = []
+
+        for index, (name, size) in enumerate(files):
+            path = str(name or "").replace("\\", "/")
+            if not path or not is_candidate(path):
+                continue
+
+            base = PurePosixPath(path).name
+            if not any(p.search(base) for p in patterns):
+                continue
+
+            if not strict and other_season(path):
+                continue
+
+            matches.append((size or 0, index))
+
+        if matches:
+            return max(matches)[1]
+
+    return None
