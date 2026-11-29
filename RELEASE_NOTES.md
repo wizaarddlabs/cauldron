@@ -1,3 +1,34 @@
+# Cauldron v0.9.0
+
+## New
+
+- **Season packs work.** With **Allow season packs** on, whole-season
+  torrents (`S03`, `Season 3`, `S01-S03`, `Saison 2`, `Complete Series`) are
+  listed for an episode, marked **📦 Pack**. On Real-Debrid, AllDebrid,
+  Premiumize, TorBox, Offcloud and Torrin, playback opens the pack and plays
+  the requested episode's file, skipping samples and extras. If the pack
+  doesn't contain that episode, you get a clear error instead of the wrong
+  episode. P2P streams skip packs.
+
+  Until now the setting had no effect: packs were filtered out before it was
+  checked. That includes the season-pack searches Cauldron already sent to
+  Prowlarr.
+
+## Fixed
+
+- **Films from another year slipped through.** The movie check ignored the
+  catalogue year, so *Blade Runner 2049* was returned for *Blade Runner*
+  (1982) and *Halloween* (1978) for *Halloween* (2018). Release years now
+  have to be within one year of the catalogue year.
+- **Films with a year-like number in the title were filtered out.** *Blade
+  Runner 2049*, *Wonder Woman 1984* and similar lost the number from the
+  search title, so their real releases were rejected.
+
+## Self-hosting
+
+- The compose file now uses **Redis 8**. Existing cache data loads as is,
+  and the cache only holds search results anyway.
+
 # Cauldron v0.8.2
 
 ## Improved
