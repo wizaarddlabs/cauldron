@@ -19,7 +19,7 @@ and resolving playback links.
 import logging
 
 from app.config import get_settings
-from app.debrid.base import DebridClient
+from app.debrid.base import DebridClient, file_entry
 from app.http_client import http_session
 from app.models import CacheStatus, ResolveResponse, TorrentResult
 
@@ -323,6 +323,13 @@ class TorrinClient(DebridClient):
     # GET /rest/1.0/torrents/info/{id} for status + links, then
     # POST /rest/1.0/unrestrict/link to turn a torrin:// link into a
     # signed, playable HTTPS URL (valid 24h).
+
+    async def playable_files(self, torrent_id: str) -> list[tuple[str, int | None]]:
+        # links[] (what file_index counts) holds one entry per selected file.
+        files = [f for f in await self.list_files(torrent_id) if isinstance(f, dict)]
+        if any("selected" in f for f in files):
+            files = [f for f in files if f.get("selected")]
+        return [file_entry(f) for f in files]
 
     async def get_playback_link(
         self,

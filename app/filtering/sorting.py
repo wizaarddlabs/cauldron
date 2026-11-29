@@ -21,6 +21,7 @@ The order of sort_criteria determines priority.
 import logging
 
 from app.models import TorrentResult
+from app.season_packs import is_season_pack
 
 logger = logging.getLogger(__name__)
 
@@ -474,38 +475,4 @@ def _is_season_pack(
     title: str,
 ) -> bool:
 
-    title = str(
-        title or ""
-    ).lower()
-
-    season_pack_patterns = [
-        "season 1",
-        "season 2",
-        "season 3",
-        "season 4",
-        "season 5",
-        "season 6",
-        "season 7",
-        "season 8",
-        "season 9",
-        "season 10",
-        "season 11",
-        "season 12",
-        "season 13",
-        "season 14",
-        "season 15",
-        "season 16",
-        "season 17",
-        "season 18",
-        "season 19",
-        "season 20",
-        "complete season",
-        "complete series",
-        "complete collection",
-        "series complete",
-    ]
-
-    return any(
-        pattern in title
-        for pattern in season_pack_patterns
-    )
+    return is_season_pack(title)

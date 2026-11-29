@@ -17,7 +17,7 @@ retired, so stream_link is null for nearly everything now. Use `link`.
 import logging
 
 from app.config import get_settings
-from app.debrid.base import DebridClient
+from app.debrid.base import DebridClient, file_entry
 from app.http_client import http_session
 from app.models import CacheStatus, ResolveResponse
 
@@ -90,6 +90,27 @@ class PremiumizeClient(DebridClient):
         if not folder_id:
             return []
         return await self._list_folder(folder_id)
+
+    async def playable_files(self, torrent_id: str) -> list[tuple[str, int | None]]:
+        # file_index counts the streamable files of the transfer's folder;
+        # a single-file transfer has just that file.
+        transfer = await self._get_transfer_status(torrent_id)
+        if not transfer:
+            return []
+        if transfer.get("status") not in ("finished", "seeding"):
+            raise RuntimeError(
+                f"Transfer not ready on Premiumize (status: {transfer.get('status')})"
+            )
+        if transfer.get("file_id"):
+            return [(str(transfer.get("name") or ""), None)]
+        if not transfer.get("folder_id"):
+            return []
+        files = await self._list_folder(transfer["folder_id"])
+        return [
+            file_entry(f)
+            for f in files
+            if f.get("type") == "file" and f.get("link")
+        ]
 
     async def get_playback_link(
         self, torrent_id: str, file_index: int | None = None

@@ -27,6 +27,7 @@ def build_stream(
     config: str,
     provider: str | None = None,
     provider_label: str | None = None,
+    episode: tuple[int, int] | None = None,
 ) -> dict | None:
     """
     Build one Stremio stream entry, or ``None`` if the torrent is unusable.
@@ -38,7 +39,14 @@ def build_stream(
     with several providers); ``cache_status_map`` must then be that
     provider's map. ``provider_label`` adds the provider's name to the
     stream so users can tell them apart.
+
+    ``episode`` (season, episode) marks a season pack: playback then picks
+    that episode's file from the pack. Packs need a debrid provider for
+    that, so P2P gets no stream for them.
     """
+
+    if episode is not None and not has_debrid:
+        return None
 
     info_hash = str(
         getattr(
@@ -116,6 +124,9 @@ def build_stream(
             str(quality)
         )
 
+    if episode is not None:
+        name_parts.append("📦 Pack")
+
     if has_debrid:
         if provider_label:
             name_parts.append(
@@ -190,6 +201,11 @@ def build_stream(
         ):
             pass
 
+    if episode is not None:
+        title_parts.append(
+            f"Season pack: plays S{episode[0]:02d}E{episode[1]:02d}"
+        )
+
     if has_debrid:
         title_parts.append(
             f"Cache: {cache_label}"
@@ -206,6 +222,9 @@ def build_stream(
             if provider
             else f"{base_url}/{config}/playback/{info_hash}"
         )
+
+        if episode is not None:
+            stream_url += f"?season={episode[0]}&episode={episode[1]}"
 
         stream_data = {
             "name": stream_name,

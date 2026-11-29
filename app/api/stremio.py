@@ -23,10 +23,12 @@ from app.api.playback_cache import (
 from app.api.stream_format import build_stream, cache_status_label
 from app.config import get_settings
 from app.config_store import load_config
+from app.debrid.base import EpisodeNotInPack
 from app.debrid.factory import get_debrid_client
 from app.logging_utils import mask_config_id, redact_value
 from app.models import CacheStatus, DebridProvider
 from app.scrapers.aggregator import search_all
+from app.season_packs import is_season_pack, pack_covers_season
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -408,12 +410,20 @@ async def stream(
             f"{season}x{episode:02d}",
         ]
 
+        # Season packs for this season stay when the config allows them;
+        # playback then picks the episode's file out of the pack.
+        allow_packs = bool(cfg.get("allow_season_packs", False))
+
         results = [
             torrent
             for torrent in results
             if any(
                 pattern in str(getattr(torrent, "title", "")).lower()
                 for pattern in patterns
+            )
+            or (
+                allow_packs
+                and pack_covers_season(getattr(torrent, "title", ""), season)
             )
         ]
 
@@ -652,6 +662,15 @@ async def stream(
                     provider_label=(
                         account.label if account and show_provider else None
                     ),
+                    # Season packs play the requested episode's file.
+                    episode=(
+                        (int(media["season"]), int(media["episode"]))
+                        if media["type"] == "series"
+                        and media["season"] is not None
+                        and media["episode"] is not None
+                        and is_season_pack(getattr(torrent, "title", ""))
+                        else None
+                    ),
                 )
             except Exception:
                 logger.exception("Failed converting torrent to stream")
@@ -711,6 +730,26 @@ async def playback(
     """
 
     return await _playback(request, config, info_hash)
+
+
+def _requested_episode(request: Request) -> tuple[int, int] | None:
+    """(season, episode) from a season-pack playback URL, if given."""
+
+    season = request.query_params.get("season")
+    episode = request.query_params.get("episode")
+
+    if season is None and episode is None:
+        return None
+
+    try:
+        values = int(season), int(episode)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid season/episode") from None
+
+    if not all(0 <= value <= 9999 for value in values):
+        raise HTTPException(status_code=400, detail="Invalid season/episode")
+
+    return values
 
 
 async def _playback(
@@ -788,6 +827,9 @@ async def _playback(
             detail="Invalid torrent hash",
         )
 
+    # Season packs: which episode's file to play (set by build_stream).
+    pack_episode = _requested_episode(request)
+
     # -----------------------------------------------------
     # HEAD REQUEST
     # -----------------------------------------------------
@@ -818,6 +860,7 @@ async def _playback(
         f"{config}:"
         f"{provider_str}:"
         f"{info_hash}"
+        + (f":s{pack_episode[0]}e{pack_episode[1]}" if pack_episode else "")
     )
 
     # -----------------------------------------------------
@@ -975,7 +1018,11 @@ async def _playback(
         for attempt in range(15):
             try:
                 resolved = (
-                    await debrid_client.get_playback_link(
+                    await debrid_client.get_episode_playback_link(
+                        torrent_id, *pack_episode
+                    )
+                    if pack_episode
+                    else await debrid_client.get_playback_link(
                         torrent_id
                     )
                 )
@@ -1029,6 +1076,15 @@ async def _playback(
                     "Provider returned "
                     "no playback URL"
                 )
+
+            except EpisodeNotInPack as exc:
+                # The files are listed; waiting won't add the episode.
+                logger.warning("Season pack playback: %s", exc)
+
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Episode not found in this season pack: {exc}",
+                ) from None
 
             except Exception as exc:
                 last_error = redact_value(exc, api_key)
