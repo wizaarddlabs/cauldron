@@ -39,7 +39,7 @@ services:
 
   redis:
     container_name: cauldron-redis
-    image: redis:7-alpine
+    image: redis:8-alpine
     command: >
       sh -c "redis-server
       --maxmemory ${REDIS_MAX_MEMORY:-512mb}
