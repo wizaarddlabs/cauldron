@@ -1,0 +1,42 @@
+name: Docker build
+
+# Build the image on pull requests (without publishing it) so a broken
+# Dockerfile or Docker action shows up before merging, not on main.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cauldron:pr
+
+      - name: Smoke test
+        run: |
+          docker run -d --name cauldron -p 8000:8000 cauldron:pr
+          for i in $(seq 30); do
+            curl -fsS http://127.0.0.1:8000/health && exit 0
+            sleep 2
+          done
+          docker logs cauldron
+          exit 1

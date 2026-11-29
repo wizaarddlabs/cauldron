@@ -1,3 +1,29 @@
+# Cauldron v0.8.2
+
+## Improved
+
+- **French releases are recognised.** French scene tags now count as French
+  audio: TRUEFRENCH, VFF, VFQ, VFI, VF, VF2 and VOF, alongside FRENCH. A
+  `MULTi.VFF` release matches both **French** and **Multi-audio**, so
+  requiring French no longer drops it. VOSTFR (original audio with French
+  subtitles) is deliberately not treated as French audio.
+
+## Fixed
+
+- **Films with punctuation in their title were filtered out.** The title
+  check kept colons, question marks and similar from the catalogue title, so
+  *Dune: Part Two*, *Mission: Impossible …* or *Spider-Man: Across the
+  Spider-Verse* never matched release names like `Dune.Part.Two.2024`.
+- Movie releases with a language tag straight after the year
+  (`Oppenheimer.2023.TRUEFRENCH.1080p`, `Movie.2024.Latino.1080p`) were
+  rejected unless the tag was one of a few hardcoded codes.
+
+## Project
+
+- The Docker image now runs on Python 3.13, and CI tests on 3.13.
+- Pull requests build and smoke-test the Docker image, so a broken Dockerfile
+  or Docker action shows up before merging.
+
 # Cauldron v0.8.1
 
 ## Improved
