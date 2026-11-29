@@ -9,10 +9,21 @@ LANGUAGE_PATTERNS = {
         r"\bspa\b",
     ],
 
+    # French scene tags: TRUEFRENCH / VFF (France), VFQ (Quebec), VFI
+    # (international), VF / VF2 (French audio), VOF (French original).
+    # VOSTFR is original audio with French subtitles, so it is not French
+    # audio and deliberately not listed.
     "french": [
         r"\bfrench\b",
+        r"\btruefrench\b",
         r"\bfrançais\b",
         r"\bfra\b",
+        r"\bvff\b",
+        r"\bvfq\b",
+        r"\bvfi\b",
+        r"\bvf\b",
+        r"\bvf2\b",
+        r"\bvof\b",
     ],
 
     "german": [

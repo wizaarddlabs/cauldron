@@ -22,7 +22,7 @@ def _normalize_title(value: str | None) -> str:
     Normalize a release/title for comparison.
 
     Examples:
-        "Cars: The Movie" -> "cars: the movie"
+        "Cars: The Movie" -> "cars the movie"
         "Cars.2006.1080p" -> "cars 2006 1080p"
         "The.Cars.That.Drove.Us" -> "the cars that drove us"
     """
@@ -53,6 +53,11 @@ def _normalize_title(value: str | None) -> str:
 
     # Normalize apostrophes.
     value = value.replace("'", "").replace("\u2019", "")
+
+    # Punctuation that titles have but release names drop:
+    #   "Dune: Part Two" vs "Dune.Part.Two.2024"
+    #   "Mission: Impossible" / "Who Framed Roger Rabbit?" / "Wait, What!"
+    value = re.sub(r"[:;,!?\"\u00bf\u00a1\u2026]+", " ", value)
 
     # Collapse whitespace.
     value = re.sub(r"\s+", " ", value)
@@ -309,6 +314,8 @@ def _title_matches_movie(
     # YEAR
     # -----------------------------------------------------
 
+    metadata_started = False
+
     if re.fullmatch(
         r"(19\d{2}|20\d{2})",
         remaining[0],
@@ -323,11 +330,13 @@ def _title_matches_movie(
 
         remaining = remaining[1:]
 
+        # The year right after the title starts the release tags, as for
+        # series: "Movie 2023 TRUEFRENCH 1080p", "Movie 2024 Latino 1080p".
+        metadata_started = True
+
     # -----------------------------------------------------
     # RELEASE METADATA
     # -----------------------------------------------------
-
-    metadata_started = False
 
     for token in remaining:
 
