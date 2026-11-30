@@ -2,6 +2,7 @@
 TorBox API client.
 Docs: https://api-docs.torbox.app/
 """
+import asyncio
 import logging
 
 import httpx
@@ -13,6 +14,9 @@ from app.models import CacheStatus, ResolveResponse
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
+
+# Hashes per cache-check request; 255 in one URL got HTTP 414 from TorBox.
+_CACHE_CHECK_BATCH = 100
 
 # download_state values of torrents not worth reusing.
 _FAILED_STATES = {"error", "failed", "stalled (no seeds)", "missingfiles"}
@@ -27,8 +31,27 @@ class TorBoxClient(DebridClient):
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
     async def check_cache(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
+        """
+        Batches of hashes, checked concurrently: one long list makes the
+        URL too long for TorBox (HTTP 414). A batch that fails marks only
+        its own hashes as unknown.
+        """
+
         if not info_hashes:
             return {}
+
+        batches = [
+            info_hashes[i:i + _CACHE_CHECK_BATCH]
+            for i in range(0, len(info_hashes), _CACHE_CHECK_BATCH)
+        ]
+        results = await asyncio.gather(*(self._check_batch(batch) for batch in batches))
+
+        combined: dict[str, CacheStatus] = {}
+        for result in results:
+            combined.update(result)
+        return combined
+
+    async def _check_batch(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
         url = f"{self._base}/torrents/checkcached"
         async with http_session(timeout=15) as client:
             try:
@@ -50,8 +73,11 @@ class TorBoxClient(DebridClient):
                 logger.warning("TorBox cache check failed: %s", exc)
                 return {h: CacheStatus.UNKNOWN for h in info_hashes}
 
+        items = data.get("data") if isinstance(data, dict) else None
         cached_hashes = {
-            item.get("hash", "").lower() for item in data.get("data", []) if isinstance(item, dict)
+            str(item.get("hash", "")).lower()
+            for item in (items if isinstance(items, list) else [])
+            if isinstance(item, dict)
         }
         return {
             h: (CacheStatus.CACHED if h.lower() in cached_hashes else CacheStatus.NOT_CACHED)
