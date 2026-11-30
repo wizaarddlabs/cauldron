@@ -203,6 +203,21 @@ or:
 ⏳ Uncached
 ```
 
+or, when the provider can't tell:
+
+```text
+❔ Unknown
+```
+
+Real-Debrid and AllDebrid have no public endpoint for asking whether a torrent
+is cached. For them, torrents already ready in the user's own account show as
+**⚡ Cached** and everything else as **❔ Unknown**. **Cached only** removes the
+torrents a provider reports as uncached and keeps the unknown ones, so it
+doesn't empty the list for these providers.
+
+At playback, a torrent already in the account is reused instead of added
+again, so replays don't fill the account with duplicates.
+
 Cache checking is intentionally treated as separate from debrid resolution.
 
 This is important because not every debrid provider exposes a native torrent cache-check endpoint.

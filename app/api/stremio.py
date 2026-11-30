@@ -512,13 +512,16 @@ async def stream(
         results = [
             torrent
             for torrent in results
+            # Real-Debrid and AllDebrid can't report cache status (only
+            # what's already in the account), so their unknown results stay;
+            # only torrents a provider says are not cached are dropped.
             if cache_status_map.get(
                 str(
                     torrent.info_hash
                 ).lower(),
                 CacheStatus.UNKNOWN,
             )
-            == CacheStatus.CACHED
+            != CacheStatus.NOT_CACHED
         ]
 
         logger.info(
@@ -647,7 +650,7 @@ async def stream(
             if (
                 account
                 and cached_only
-                and provider_map.get(info_hash) != CacheStatus.CACHED
+                and provider_map.get(info_hash) == CacheStatus.NOT_CACHED
             ):
                 continue
 
@@ -982,8 +985,24 @@ async def _playback(
         # ADD MAGNET
         # -------------------------------------------------
 
+        # Reuse the torrent if the account already has it, so each replay
+        # doesn't add a duplicate. A failed lookup just adds it again.
+        torrent_id = None
+
         try:
-            torrent_id = (
+            torrent_id = await debrid_client.find_existing(info_hash)
+        except Exception as exc:
+            logger.info(
+                "Existing-torrent lookup failed on %s: %s",
+                provider_str,
+                redact_value(exc, api_key),
+            )
+
+        if torrent_id:
+            logger.info("Reusing %s torrent %s", provider_str, torrent_id)
+
+        try:
+            torrent_id = torrent_id or (
                 await debrid_client.add_magnet(
                     magnet
                 )

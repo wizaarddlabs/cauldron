@@ -15,6 +15,43 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 AGENT = "cauldron"
 
+# magnet statusCode: 0-3 queued / downloading / compressing / uploading,
+# 4 ready, 5 and up errors.
+_READY = 4
+
+
+def _flatten(entries, prefix: str = "") -> list[dict]:
+    """
+    Files of an AllDebrid v4.1 file tree, depth first, with their full path.
+    A file is {n, s, l}; a folder is {n, e: [...]}, nested to any depth.
+    """
+
+    files: list[dict] = []
+
+    for entry in entries or []:
+        if isinstance(entry, str):
+            # Older responses: a bare link.
+            files.append({"name": entry, "link": entry, "size": None})
+            continue
+
+        if not isinstance(entry, dict):
+            continue
+
+        name = entry.get("n") or entry.get("name") or entry.get("filename") or ""
+        path = f"{prefix}/{name}" if prefix and name else (name or prefix)
+
+        if isinstance(entry.get("e"), list):
+            files.extend(_flatten(entry["e"], path))
+            continue
+
+        link = entry.get("l") or entry.get("link")
+        if link:
+            files.append(
+                {"name": path, "link": link, "size": entry.get("s") or entry.get("size")}
+            )
+
+    return files
+
 
 class AllDebridClient(DebridClient):
     provider_name = "alldebrid"
@@ -25,11 +62,57 @@ class AllDebridClient(DebridClient):
         self._params = {"agent": AGENT}
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
+    async def _magnets(self) -> list[dict]:
+        """The account's magnets, each with its hash, id and statusCode."""
+
+        async with http_session(timeout=15) as client:
+            resp = await client.get(
+                f"{self._base}/magnet/status", params=self._params, headers=self._headers
+            )
+            resp.raise_for_status()
+            data = resp.json()
+
+        magnets = (data.get("data") or {}).get("magnets") or []
+        if isinstance(magnets, dict):
+            magnets = list(magnets.values())
+        return [m for m in magnets if isinstance(m, dict)]
+
     async def check_cache(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
-        # AllDebrid doesn't have a publicly documented instant availability endpoint
-        # like Real-Debrid or Premiumize. The endpoint may exist but requires special
-        # access or has been deprecated. Return UNKNOWN to avoid misleading results.
-        return {h: CacheStatus.UNKNOWN for h in info_hashes}
+        """
+        AllDebrid has no public instant-availability endpoint. Magnets already
+        ready in the user's account play instantly; everything else is unknown.
+        """
+
+        if not info_hashes:
+            return {}
+
+        try:
+            ready = {
+                str(m.get("hash") or "").lower()
+                for m in await self._magnets()
+                if m.get("statusCode") == _READY
+            }
+        except Exception as exc:
+            logger.warning("AllDebrid magnet list failed: %s", type(exc).__name__)
+            ready = set()
+
+        return {
+            h: CacheStatus.CACHED if h.lower() in ready else CacheStatus.UNKNOWN
+            for h in info_hashes
+        }
+
+    async def find_existing(self, info_hash: str) -> str | None:
+        info_hash = info_hash.lower()
+        for magnet in await self._magnets():
+            status = magnet.get("statusCode")
+            if (
+                str(magnet.get("hash") or "").lower() == info_hash
+                and isinstance(status, int)
+                and status <= _READY
+                and magnet.get("id") is not None
+            ):
+                return str(magnet["id"])
+        return None
 
     async def add_magnet(self, magnet: str) -> str:
         # Use v4.1 magnet/upload endpoint
@@ -54,86 +137,7 @@ class AllDebridClient(DebridClient):
                 magnet = data.get("data", {}).get("magnets", {})
                 files = magnet.get("files", [])
 
-                # Ultra-robust parsing - try every possible structure
-                parsed_files = []
-
-                # Method 1: Direct file structure with 'l' field
-                for file in files:
-                    if not isinstance(file, dict):
-                        continue
-
-                    # Try all possible field names for download link
-                    link = (
-                        file.get("l") or
-                        file.get("link") or
-                        file.get("url") or
-                        file.get("download") or
-                        file.get("stream")
-                    )
-
-                    # Try all possible field names for filename
-                    name = (
-                        file.get("n") or
-                        file.get("name") or
-                        file.get("filename") or
-                        file.get("title")
-                    )
-
-                    # Try all possible field names for size
-                    size = (
-                        file.get("s") or
-                        file.get("size") or
-                        file.get("filesize")
-                    )
-
-                    if link:
-                        parsed_files.append({
-                            "name": name,
-                            "link": link,
-                            "size": size
-                        })
-
-                # Method 2: If no files found, try nested structure
-                if not parsed_files:
-                    for file in files:
-                        if isinstance(file, dict) and "e" in file:
-                            entries = file["e"]
-                            if isinstance(entries, list):
-                                for entry in entries:
-                                    if isinstance(entry, dict):
-                                        link = (
-                                            entry.get("l") or
-                                            entry.get("link") or
-                                            entry.get("url")
-                                        )
-                                        name = (
-                                            entry.get("n") or
-                                            entry.get("name") or
-                                            entry.get("filename")
-                                        )
-                                        size = (
-                                            entry.get("s") or
-                                            entry.get("size")
-                                        )
-                                        if link:
-                                            parsed_files.append({
-                                                "name": name,
-                                                "link": link,
-                                                "size": size
-                                            })
-
-                # Method 3: If still no files, try treating files as simple strings
-                if not parsed_files and files:
-                    for file in files:
-                        if isinstance(file, str):
-                            # This might be a direct download link
-                            parsed_files.append({
-                                "name": file,
-                                "link": file,
-                                "size": None
-                            })
-
-                return parsed_files
+                return _flatten(files)
             else:
                 return []
 

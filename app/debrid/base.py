@@ -68,6 +68,15 @@ class DebridClient(ABC):
         """Resolve a direct, unrestricted streaming/download link for a file."""
         raise NotImplementedError
 
+    async def find_existing(self, info_hash: str) -> str | None:
+        """
+        ID of a usable torrent with this hash already in the user's account,
+        so playback reuses it instead of adding a duplicate. None if absent
+        or the provider can't tell.
+        """
+
+        return None
+
     async def playable_files(self, torrent_id: str) -> list[tuple[str, int | None]]:
         """
         The files ``get_playback_link``'s ``file_index`` counts, in that
