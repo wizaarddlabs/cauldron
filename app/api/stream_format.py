@@ -238,10 +238,13 @@ def build_stream(
             ),
             "url": stream_url,
             "behaviorHints": {
-                # Per provider, so Stremio's "next episode" keeps using the
-                # same debrid service.
+                # Stremio's "next episode" autoplay picks the stream with the
+                # same group: per provider, so it keeps the same debrid
+                # service, and per pack, so it stays in the season pack
+                # being watched (already on the service, so it starts fast).
                 "bingeGroup": (
-                    f"cauldron-{provider}" if provider else "cauldron"
+                    (f"cauldron-{provider}" if provider else "cauldron")
+                    + (f"-pack-{info_hash}" if episode is not None else "")
                 ),
             },
         }

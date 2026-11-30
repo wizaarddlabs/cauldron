@@ -6,3 +6,5 @@ pytest-asyncio==1.5.0
 pytest-mock==3.17.0
 ruff==0.17.6
 pyyaml==6.0.4
+# Starlette's TestClient uses httpx2; with plain httpx it warns on every run.
+httpx2==2.17.0
