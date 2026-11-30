@@ -98,6 +98,44 @@ def test_build_stream_debrid_and_p2p():
     assert "url" not in p2p
 
 
+def test_build_stream_sends_details_in_behavior_hints():
+    from app.api.stream_format import build_stream
+    from app.models import CacheStatus, TorrentResult
+
+    torrent = TorrentResult(
+        title="Movie 2024 1080p",
+        info_hash="b" * 40,
+        magnet="magnet:?xt=urn:btih:" + "b" * 40,
+        source="scraper",
+        seeders=7,
+        indexer="TPB",
+    )
+
+    debrid = build_stream(
+        torrent,
+        cache_status_map={"b" * 40: CacheStatus.CACHED},
+        has_debrid=True,
+        base_url="https://c.example",
+        config="cfg",
+        provider="torbox",
+    )
+    hints = debrid["behaviorHints"]
+    assert hints["indexer"] == "TPB"
+    assert hints["seeders"] == 7
+    assert hints["service"] == "torbox"
+    assert hints["cached"] is True
+
+    p2p = build_stream(
+        torrent,
+        cache_status_map={},
+        has_debrid=False,
+        base_url="https://c.example",
+        config="cfg",
+    )
+    assert p2p["behaviorHints"]["seeders"] == 7
+    assert "service" not in p2p["behaviorHints"]
+
+
 def test_build_stream_skips_missing_hash():
     from types import SimpleNamespace
 
