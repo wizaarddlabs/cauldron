@@ -359,6 +359,8 @@ async def stream(
             season=media["season"],
             episode=media["episode"],
             media_type=media["type"],
+            # Reply once the fast sources are in; cache full results.
+            fast=True,
             # Used to recognise localized (e.g. Spanish-titled) releases.
             year=media.get("year"),
             aliases=media.get("aliases"),

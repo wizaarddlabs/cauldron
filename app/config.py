@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     redis_url: str | None = Field(default=None, description="e.g. redis://localhost:6379/0")
     cache_ttl_search: int = 60 * 60       # 1 hour for scrape results (increased for high-traffic)
     cache_ttl_availability: int = 60 * 15  # 15 min for debrid-cache checks
+    # Stremio searches: complete result sets per title/episode, so repeat
+    # requests (and other users) don't wait for every source again.
+    cache_ttl_stream_search: int = 60 * 30
     redis_max_memory: str = "512mb"      # Redis max memory limit for production
     redis_eviction_policy: str = "allkeys-lru"  # Evict least recently used keys
     disable_cache: bool = False  # Allow running without Redis for minimal setup
@@ -47,6 +50,9 @@ class Settings(BaseSettings):
     # --- Search behavior ---
     max_results_per_scraper: int = 200  # Soft limit for individual scrapers (can be exceeded)
     scrape_timeout_seconds: int = 20
+    # Stremio searches reply after this many seconds once any source has
+    # answered; slower sources finish in the background and fill the cache.
+    search_soft_timeout_seconds: float = 4.5
     httpx_max_connections: int = 100  # Max concurrent connections in the shared HTTP pool
     httpx_max_keepalive_connections: int = 20  # Idle connections kept open for reuse
     bitsearch_enabled: bool = True

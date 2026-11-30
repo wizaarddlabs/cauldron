@@ -14,6 +14,8 @@ Sources (one module each under app/scrapers/public/):
 
 import asyncio
 import logging
+from collections.abc import Coroutine
+from typing import Any
 
 from app.config import get_settings
 from app.models import TorrentResult
@@ -77,7 +79,52 @@ class PublicScraper(
         Search across all public sources and merge results.
         """
 
-        all_results = []
+        results_lists = await asyncio.gather(
+            *(
+                search
+                for _, search in self.site_searches(
+                    query,
+                    imdb_id=imdb_id,
+                    season=season,
+                    episode=episode,
+                    media_type=media_type,
+                )
+            ),
+            return_exceptions=True,
+        )
+
+        seen_hashes = set()
+        unique_results = []
+
+        for results in results_lists:
+            if not isinstance(results, list):
+                continue
+            for result in results:
+                if result.info_hash not in seen_hashes:
+                    seen_hashes.add(result.info_hash)
+                    unique_results.append(result)
+
+        unique_results.sort(
+            key=lambda r: r.seeders or 0,
+            reverse=True,
+        )
+
+        return unique_results
+
+    def site_searches(
+        self,
+        query: str,
+        *,
+        imdb_id: str | None = None,
+        season: str | None = None,
+        episode: str | None = None,
+        media_type: str | None = None,
+    ) -> list[tuple[str, Coroutine[Any, Any, list[TorrentResult]]]]:
+        """
+        One (name, search) per public site to run for this request, each
+        under its own time limit. The aggregator runs them as separate
+        sources, so a slow site never holds back the fast ones.
+        """
 
         queries = self._build_queries(
             query,
@@ -111,7 +158,7 @@ class PublicScraper(
             ),
         ]
 
-        tasks = []
+        searches = []
         for name, enabled, start in sources:
             if not enabled:
                 continue
@@ -122,34 +169,9 @@ class PublicScraper(
                     source_health.seconds_left(name),
                 )
                 continue
-            tasks.append(self._limited(name, start()))
+            searches.append((name, self._limited(name, start())))
 
-        results_lists = await asyncio.gather(
-            *tasks,
-            return_exceptions=True,
-        )
-
-        for results in results_lists:
-            if isinstance(results, Exception):
-                continue
-
-            if isinstance(results, list):
-                all_results.extend(results)
-
-        seen_hashes = set()
-        unique_results = []
-
-        for result in all_results:
-            if result.info_hash not in seen_hashes:
-                seen_hashes.add(result.info_hash)
-                unique_results.append(result)
-
-        unique_results.sort(
-            key=lambda r: r.seeders or 0,
-            reverse=True,
-        )
-
-        return unique_results
+        return searches
 
     async def _limited(self, name: str, search) -> list[TorrentResult]:
         """

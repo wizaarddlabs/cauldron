@@ -2,6 +2,7 @@ import asyncio
 import logging
 import time
 
+from app.cache.store import cache_get, cache_set
 from app.config import get_settings
 from app.debrid.torrin import TorrinClient
 from app.models import TorrentResult
@@ -109,113 +110,207 @@ async def _safe_torrin_account_search(api_key: str) -> list[TorrentResult]:
     return []
 
 
+
 # ---------------------------------------------------------
-# AGGREGATOR
+# SOURCES, EARLY REPLY AND RESULT CACHE
 # ---------------------------------------------------------
 
+# Background completions in flight (kept referenced so they aren't
+# garbage-collected before they finish).
+_background: set[asyncio.Task] = set()
 
-async def search_all(
+
+def _source_jobs(
     query: str,
-    *,
-    imdb_id: str | None = None,
-    season: str | None = None,
-    episode: str | None = None,
-    media_type: str | None = None,
-    preferences: RankingPreferences | None = None,
-    account_provider: str | None = None,
-    account_api_key: str | None = None,
-    year: int | None = None,
-    aliases: list | None = None,
-) -> list[TorrentResult]:
+    imdb_id: str | None,
+    season: str | None,
+    episode: str | None,
+    media_type: str | None,
+) -> list[tuple[str, asyncio.Task]]:
+    """
+    One running task per source. Public sites are separate sources, so a
+    slow site (Nyaa, say) doesn't hold back fast ones (Zilean, TPB, EZTV).
+    """
+
+    jobs: list[tuple[str, asyncio.Task]] = []
+
+    for scraper in _SCRAPERS:
+        if isinstance(scraper, PublicScraper):
+            for name, search in scraper.site_searches(
+                query,
+                imdb_id=imdb_id,
+                season=season,
+                episode=episode,
+                media_type=media_type,
+            ):
+                jobs.append((name, asyncio.ensure_future(_timed(name, query, search))))
+        else:
+            jobs.append((
+                scraper.name,
+                asyncio.ensure_future(
+                    _safe_search(scraper, query, imdb_id, season, episode, media_type)
+                ),
+            ))
+
+    return jobs
+
+
+async def _timed(name: str, query: str, search) -> list[TorrentResult]:
+    """Log a public site's result count and time like other sources."""
+
+    started_at = time.perf_counter()
+    try:
+        results = await search
+    except Exception as exc:
+        logger.warning("Source %s failed (%s)", name, type(exc).__name__)
+        return []
 
     logger.info(
-        "=== AGGREGATOR SEARCH === query=%r imdb=%r type=%r S%sE%s",
+        "%s returned %d raw results for %r in %.2fs",
+        name,
+        len(results),
         query,
-        imdb_id,
-        media_type,
-        season,
-        episode,
+        time.perf_counter() - started_at,
     )
+    return results
 
-    # -----------------------------------------------------
-    # SEARCH ALL SCRAPERS CONCURRENTLY
-    # -----------------------------------------------------
 
-    tasks = [
-        _safe_search(
-            scraper,
+async def _wait_soft(
+    jobs: list[tuple[str, asyncio.Task]],
+    usable,
+) -> tuple[list[list[TorrentResult]], list[tuple[str, asyncio.Task]]]:
+    """
+    Wait until the soft deadline has passed and the finished sources hold
+    results that pass the title filter (``usable``), or until every source
+    is done. Returns the finished sources' result lists and the sources
+    still running.
+    """
+
+    loop = asyncio.get_running_loop()
+    soft_deadline = loop.time() + settings.search_soft_timeout_seconds
+    pending = dict(jobs)
+
+    while pending:
+        remaining = soft_deadline - loop.time()
+        if remaining <= 0 and usable(
+            [task.result() for name, task in jobs if name not in pending]
+        ):
+            break
+
+        done, _ = await asyncio.wait(
+            set(pending.values()),
+            timeout=remaining if remaining > 0 else None,
+            return_when=asyncio.FIRST_COMPLETED if remaining <= 0 else asyncio.ALL_COMPLETED,
+        )
+
+        for name, task in list(pending.items()):
+            if task in done:
+                del pending[name]
+
+    done_lists = [task.result() for name, task in jobs if name not in pending]
+    return done_lists, list(pending.items())
+
+
+def _complete_in_background(key, done_lists, pending, finish) -> None:
+    """Let slow sources finish, then cache the complete result set."""
+
+    async def complete():
+        rest = await asyncio.gather(*(task for _, task in pending))
+        full = finish(done_lists + list(rest))
+        logger.info(
+            "Background search finished (%s): %d results",
+            ", ".join(sorted(name for name, _ in pending)),
+            len(full),
+        )
+        if key:
+            await _store_results(key, full)
+
+    task = asyncio.ensure_future(complete())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+def _stream_cache_key(media_type, imdb_id, season, episode) -> str | None:
+    if not imdb_id:
+        return None
+    return f"streams:v1:{media_type}:{imdb_id}:{season or ''}:{episode or ''}"
+
+
+async def _cached_results(key: str) -> list[TorrentResult] | None:
+    try:
+        cached = await cache_get(key)
+    except Exception as exc:
+        logger.debug("Search cache read failed: %s", exc)
+        return None
+
+    if not isinstance(cached, list):
+        return None
+
+    try:
+        return [TorrentResult(**item) for item in cached]
+    except Exception:
+        return None
+
+
+async def _store_results(key: str, results: list[TorrentResult]) -> None:
+    try:
+        await cache_set(
+            key,
+            [result.model_dump(mode="json") for result in results],
+            settings.cache_ttl_stream_search,
+        )
+    except Exception as exc:
+        logger.debug("Search cache write failed: %s", exc)
+
+
+def _filter_and_merge(
+    results_lists: list[list[TorrentResult]],
+    query: str,
+    media_type: str | None,
+    season: str | None,
+    episode: str | None,
+    *,
+    aliases: list | None = None,
+    year: int | None = None,
+    log: bool = True,
+) -> list[TorrentResult]:
+    """Keep results for the requested title / episode, one per info hash."""
+
+    raw_count = sum(len(results) for results in results_lists)
+
+    filtered_results: list[TorrentResult] = [
+        result
+        for results in results_lists
+        for result in results
+        if result_matches_request(
+            result,
             query,
-            imdb_id,
+            media_type,
             season,
             episode,
-            media_type,
+            aliases=aliases,
+            year=year,
         )
-        for scraper in _SCRAPERS
     ]
 
-    if account_provider == "torrin" and account_api_key:
-        tasks.append(_safe_torrin_account_search(account_api_key))
-
-    results_per_scraper = await asyncio.gather(
-        *tasks
-    )
-
-    raw_count = sum(
-        len(results)
-        for results in results_per_scraper
-    )
-
-    # -----------------------------------------------------
-    # TITLE / EPISODE FILTER
-    # -----------------------------------------------------
-
-    filtered_results: list[TorrentResult] = []
-
-    for scraper_results in results_per_scraper:
-        for result in scraper_results:
-            if result_matches_request(
-                result,
-                query,
-                media_type,
-                season,
-                episode,
-                aliases=aliases,
-                year=year,
-            ):
-                filtered_results.append(result)
-
-    logger.info(
-        "TITLE FILTER: %d -> %d results",
-        raw_count,
-        len(filtered_results),
-    )
-
-    # -----------------------------------------------------
-    # DEDUPLICATION
-    # -----------------------------------------------------
+    if log:
+        logger.info(
+            "TITLE FILTER: %d -> %d results",
+            raw_count,
+            len(filtered_results),
+        )
 
     merged: dict[str, TorrentResult] = {}
 
     for result in filtered_results:
-        info_hash = str(
-            getattr(
-                result,
-                "info_hash",
-                "",
-            )
-            or ""
-        ).lower()
+        info_hash = str(getattr(result, "info_hash", "") or "").lower()
 
         # Results without an info hash cannot safely be
         # deduplicated, but should still be retained.
-        if not info_hash:
-            unique_key = (
-                f"nohash:"
-                f"{getattr(result, 'title', '')}:"
-                f"{getattr(result, 'magnet', '')}"
-            )
-        else:
-            unique_key = info_hash
+        unique_key = (
+            info_hash
+            or f"nohash:{getattr(result, 'title', '')}:{getattr(result, 'magnet', '')}"
+        )
 
         existing = merged.get(unique_key)
 
@@ -235,15 +330,91 @@ async def search_all(
             continue
 
         # Keep the result with more seeders.
-        if (
-            (getattr(result, "seeders", None) or 0)
-            > (getattr(existing, "seeders", None) or 0)
-        ):
+        if (getattr(result, "seeders", None) or 0) > (getattr(existing, "seeders", None) or 0):
             merged[unique_key] = result
 
-    results = list(
-        merged.values()
+    return list(merged.values())
+
+
+# ---------------------------------------------------------
+# AGGREGATOR
+# ---------------------------------------------------------
+
+
+async def search_all(
+    query: str,
+    *,
+    imdb_id: str | None = None,
+    season: str | None = None,
+    episode: str | None = None,
+    media_type: str | None = None,
+    preferences: RankingPreferences | None = None,
+    account_provider: str | None = None,
+    account_api_key: str | None = None,
+    year: int | None = None,
+    aliases: list | None = None,
+    fast: bool = False,
+) -> list[TorrentResult]:
+    """
+    Search every source, filter to the requested title / episode and merge.
+
+    ``fast`` (used for Stremio streams) answers from a short-lived cache
+    when it can, and otherwise replies once ``SEARCH_SOFT_TIMEOUT_SECONDS``
+    have passed and at least one source has answered. Sources still running
+    then finish in the background and the complete result set is cached for
+    the next request. Without ``fast`` every source is awaited.
+
+    A user's own Torrin account results are never cached: the cache is
+    shared by everyone requesting the same title.
+    """
+
+    logger.info(
+        "=== AGGREGATOR SEARCH === query=%r imdb=%r type=%r S%sE%s",
+        query,
+        imdb_id,
+        media_type,
+        season,
+        episode,
     )
+
+    account_task = (
+        asyncio.ensure_future(_safe_torrin_account_search(account_api_key))
+        if account_provider == "torrin" and account_api_key
+        else None
+    )
+
+    def finish(lists: list[list[TorrentResult]], log: bool = True) -> list[TorrentResult]:
+        return _filter_and_merge(
+            lists, query, media_type, season, episode, aliases=aliases, year=year, log=log
+        )
+
+    key = _stream_cache_key(media_type, imdb_id, season, episode) if fast else None
+    shared: list[TorrentResult] | None = await _cached_results(key) if key else None
+
+    if shared is not None:
+        logger.info("SEARCH CACHE HIT: %d results", len(shared))
+    else:
+        jobs = _source_jobs(query, imdb_id, season, episode, media_type)
+
+        if fast:
+            done_lists, pending = await _wait_soft(
+                jobs, lambda lists: bool(finish(lists, log=False))
+            )
+            shared = finish(done_lists)
+
+            if pending:
+                logger.info(
+                    "Replying with %d results; still waiting on: %s",
+                    len(shared),
+                    ", ".join(sorted(name for name, _ in pending)),
+                )
+                _complete_in_background(key, done_lists, pending, finish)
+            elif key:
+                await _store_results(key, shared)
+        else:
+            shared = finish(list(await asyncio.gather(*(job for _, job in jobs))))
+
+    results = finish([await account_task, shared]) if account_task is not None else shared
 
     logger.info(
         "AFTER DEDUPLICATION: %d results",

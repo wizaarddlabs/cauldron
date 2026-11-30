@@ -145,6 +145,19 @@ Likewise, a request for a specific series episode will not accept a release for 
 
 # Concurrent Scraping
 
+**Fast replies for Stremio.** Every source, and each public site separately,
+runs at the same time. Cauldron replies to Stremio after
+`SEARCH_SOFT_TIMEOUT_SECONDS` (default 4.5) as soon as the sources that have
+answered include results for the requested title. Slower sources (often
+Prowlarr or a rate-limited site) keep running in the background, and the
+complete result set is cached for 30 minutes per title and episode
+(`CACHE_TTL_STREAM_SEARCH`), so the next request for it — from anyone — is
+answered from the cache with everything. If nothing usable has arrived by the
+deadline, Cauldron keeps waiting, up to `SCRAPE_TIMEOUT_SECONDS` per source.
+Debrid cache status is always checked live, and results from a user's own
+Torrin account are never put in the shared cache. The REST `/search` API
+still waits for every source.
+
 Registered scrapers are queried concurrently.
 
 ```python
