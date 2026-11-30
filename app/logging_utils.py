@@ -21,9 +21,19 @@ _SECRET_QUERY_PARAM = re.compile(
 
 _CONFIG_ID_SEGMENT = re.compile(r"(?i)/([0-9a-f]{6})[0-9a-f]{26}(?=/|\s|$|[?'\"])")
 
+# Any config in an addon URL path, whatever its form: 32-hex IDs, short IDs,
+# and old configs that carry the whole settings (API keys included) as
+# base64 in the URL. Matched by what follows it: /stream, /playback, ...
+_CONFIG_BEFORE_ROUTE = re.compile(
+    # (?<!/) skips the host in a full URL (http://host/stream/...).
+    r"(?<!/)/([A-Za-z0-9_\-=%.]{1,6})[A-Za-z0-9_\-=%.]*"
+    r"(?=/(?:stream|playback|manifest\.json|configure|meta|catalog|subtitles)\b)"
+)
+
 
 def redact_secrets(text: str) -> str:
     text = _SECRET_QUERY_PARAM.sub(r"\1***", text)
+    text = _CONFIG_BEFORE_ROUTE.sub(r"/\1...", text)
     return _CONFIG_ID_SEGMENT.sub(r"/\1...", text)
 
 
