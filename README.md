@@ -766,6 +766,35 @@ Generated addon configuration payloads are encrypted in SQLite. Keep the
 plaintext configurations remain readable and are encrypted when newly saved.
 Refer to `.env.example` for the complete current configuration.
 
+## Rate limiting
+
+Each client IP gets two limits. Requests over a limit get `429 Too Many
+Requests` with a `Retry-After` header.
+
+```text
+RATE_LIMIT_PER_MINUTE=120        # all requests except /health, /ready, /static
+RATE_LIMIT_GENERATE_PER_HOUR=20  # addon configs created via the setup page
+```
+
+Set either to `0` to turn it off. With Redis configured the counters are
+shared and survive restarts; otherwise they're kept in memory.
+
+**Behind a reverse proxy** (Nginx Proxy Manager, Caddy, Traefik…) every
+request reaches Cauldron from the proxy's address. Set `FORWARDED_ALLOW_IPS` to
+the proxy's address or Docker subnet so Uvicorn uses each client's real IP from
+`X-Forwarded-For`:
+
+```bash
+docker network inspect npm_default --format '{{(index .IPAM.Config 0).Subnet}}'
+```
+
+```text
+FORWARDED_ALLOW_IPS=172.18.0.0/16
+```
+
+If it's not set, Cauldron doesn't rate-limit requests from a proxy it doesn't
+trust, and logs a warning. That keeps all users from sharing one limit.
+
 ---
 
 # Optional Zilean Integration

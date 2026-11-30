@@ -12,6 +12,7 @@ from app.cache.store import get_cache_backend_status, get_cache_stats
 from app.config import get_settings
 from app.http_client import close_http_client
 from app.logging_utils import install_redaction_filter
+from app.rate_limit import RateLimitMiddleware
 from app.web.routes import router as web_router
 
 settings = get_settings()
@@ -58,6 +59,14 @@ async def manifest():
     logger.debug("Manifest response: %s", response)
     return response
 
+
+# ==================================================
+# RATE LIMITING
+# ==================================================
+#
+# Added before CORS so CORS wraps it: 429 responses keep their CORS headers.
+
+app.add_middleware(RateLimitMiddleware)
 
 # ==================================================
 # CORS

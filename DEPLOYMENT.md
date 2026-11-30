@@ -56,6 +56,10 @@ cp docker-compose.override.example.yml docker-compose.override.yml
 
 The example publishes the app on `127.0.0.1:8008` and joins the external
 `npm_default` network used by Nginx Proxy Manager.
+Set `FORWARDED_ALLOW_IPS` in `.env` to that network's subnet (find it with
+`docker network inspect npm_default --format '{{(index .IPAM.Config 0).Subnet}}'`)
+so per-IP rate limits use each client's real address. See *Rate limiting* in
+the README.
 
 ### Image-based deploys
 
