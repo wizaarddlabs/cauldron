@@ -1,3 +1,27 @@
+# Cauldron v0.9.2
+
+## Fixed
+
+- **Real-Debrid showed every stream as "⏳ Uncached", and "Cached only"
+  returned nothing.** Real-Debrid has disabled its instant-availability
+  endpoint, and Cauldron read its error as "not cached". Each search also sent
+  roughly one request per three torrents to that dead endpoint, counting
+  against the account's rate limit. Now Cauldron makes a single request for the
+  user's own Real-Debrid torrents. Ones already downloaded show as **⚡ Cached**,
+  and everything else shows as **❔ Unknown**.
+- **"Cached only" also emptied the list for AllDebrid,** which can't report
+  cache status either. Cached only now hides torrents a provider says are
+  uncached and keeps unknown ones. AllDebrid magnets already ready in the
+  account show as **⚡ Cached**.
+- **Season packs in nested folders** (`Show/Season 3/…`) now play the right
+  episode on AllDebrid and Premiumize. Before, only top-level files were read.
+
+## Improved
+
+- **Replays reuse the torrent already in your account** on Real-Debrid,
+  TorBox and AllDebrid, instead of adding it again each time the playback
+  link expires. Accounts no longer fill up with duplicates.
+
 # Cauldron v0.9.1
 
 ## Security
