@@ -1,3 +1,5 @@
+import base64
+import binascii
 import json
 import os
 import sqlite3
@@ -79,6 +81,35 @@ def save_config(data):
 
 
 
+# An inline config is base64url JSON; keep it to what a URL path can carry.
+_MAX_INLINE_CONFIG_LENGTH = 8192
+
+
+def decode_inline_config(value):
+    """
+    Read a config carried in the addon URL itself instead of an ID.
+
+    Addons such as AIOStreams build the URL from the user's own settings
+    (``{"providers": [{"provider": ..., "api_key": ...}], ...}`` encoded as
+    base64url JSON), so nothing has to be stored here first. Returns
+    ``None`` when the value is not such a config.
+    """
+
+    if not value or len(value) > _MAX_INLINE_CONFIG_LENGTH:
+        return None
+
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except (binascii.Error, UnicodeError, ValueError):
+        return None
+
+    if not isinstance(data, dict) or not isinstance(data.get("providers"), list):
+        return None
+
+    return data
+
+
 def load_config(config_id):
 
     init_db()
@@ -92,7 +123,7 @@ def load_config(config_id):
         ).fetchone()
 
     if not row:
-        return None
+        return decode_inline_config(config_id)
 
     serialized = row[0]
     if not serialized.startswith(_ENCRYPTED_PREFIX):

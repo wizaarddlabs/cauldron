@@ -18,6 +18,24 @@ def cache_status_label(status):
     return "❔ Unknown"
 
 
+def _aggregator_hints(indexer, seeders) -> dict:
+    """
+    Details for addon aggregators such as AIOStreams, which read them from
+    ``behaviorHints`` rather than parsing the display text. Stremio ignores
+    hints it does not know.
+    """
+
+    hints = {}
+
+    if indexer:
+        hints["indexer"] = str(indexer)
+
+    if isinstance(seeders, int) and seeders >= 0:
+        hints["seeders"] = seeders
+
+    return hints
+
+
 def build_stream(
     torrent,
     *,
@@ -246,6 +264,16 @@ def build_stream(
                     (f"cauldron-{provider}" if provider else "cauldron")
                     + (f"-pack-{info_hash}" if episode is not None else "")
                 ),
+                **_aggregator_hints(indexer, seeders),
+                # The provider names match AIOStreams' service IDs.
+                **(
+                    {
+                        "service": provider,
+                        "cached": cache_status == CacheStatus.CACHED,
+                    }
+                    if provider
+                    else {}
+                ),
             },
         }
 
@@ -279,6 +307,7 @@ def build_stream(
                 "bingeGroup": (
                     "cauldron"
                 ),
+                **_aggregator_hints(indexer, seeders),
             },
         }
 

@@ -397,6 +397,34 @@ docker compose exec app python scripts/make_config.py p2p
 docker compose exec app python scripts/make_config.py realdebrid KEY1 torbox KEY2
 ```
 
+## Inline configuration
+
+Other addons, such as AIOStreams, can build the addon URL themselves instead
+of storing a configuration first. In place of the ID, put the configuration as
+base64url-encoded JSON:
+
+```
+https://cauldron.example.com/<base64url JSON>/manifest.json
+```
+
+The JSON takes the same fields as a stored configuration. `providers` is
+required and lists the debrid accounts in priority order (an empty list means
+direct P2P streams):
+
+```json
+{
+  "providers": [
+    { "provider": "torbox", "api_key": "KEY1" },
+    { "provider": "realdebrid", "api_key": "KEY2" }
+  ],
+  "stream_mode": "best"
+}
+```
+
+Providers are `torrin`, `torbox`, `realdebrid`, `alldebrid`, `premiumize` and
+`offcloud`. A stored ID is always looked up first. Such a URL carries the API
+keys themselves, so treat it like a password too.
+
 ---
 
 # REST API
