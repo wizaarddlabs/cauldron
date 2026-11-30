@@ -65,10 +65,12 @@ class HttpSession:
         timeout: Any = _UNSET,
         headers: dict[str, str] | None = None,
         follow_redirects: bool = False,
+        source: str | None = None,
     ) -> None:
         self._timeout = timeout
         self._headers = dict(headers or {})
         self._follow_redirects = follow_redirects
+        self._source = source
 
     async def __aenter__(self) -> HttpSession:
         return self
@@ -85,7 +87,22 @@ class HttpSession:
         if self._headers:
             kwargs["headers"] = {**self._headers, **(kwargs.get("headers") or {})}
 
-        return await get_http_client().request(method, url, **kwargs)
+        if self._source is not None:
+            from app.scrapers import source_health
+
+            if not source_health.is_available(self._source):
+                raise source_health.SourceCoolingDown(
+                    f"{self._source} is cooling down after refusing requests"
+                )
+
+        response = await get_http_client().request(method, url, **kwargs)
+
+        if self._source is not None:
+            source_health.record_response(
+                self._source, response.status_code, response.headers.get("retry-after")
+            )
+
+        return response
 
     async def get(self, url: str, **kwargs: Any) -> httpx.Response:
         return await self.request("GET", url, **kwargs)
@@ -102,9 +119,16 @@ def http_session(
     timeout: Any = _UNSET,
     headers: dict[str, str] | None = None,
     follow_redirects: bool = False,
+    source: str | None = None,
 ) -> HttpSession:
+    """
+    ``source`` names a public torrent site: a 403 / 429 from it pauses that
+    source for a while (see :mod:`app.scrapers.source_health`).
+    """
+
     return HttpSession(
         timeout=timeout,
         headers=headers,
         follow_redirects=follow_redirects,
+        source=source,
     )

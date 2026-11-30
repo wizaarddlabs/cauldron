@@ -28,6 +28,7 @@ class X1337Mixin:
 
         try:
             async with http_session(
+                source="1337x",
                 timeout=self.timeout,
                 headers={
                     "User-Agent": "Mozilla/5.0"
