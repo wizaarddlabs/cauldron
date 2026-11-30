@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     # path, or one ending in /manifest.json, also works.
     comet_url: str = "https://comet.forthewizards.uk"
     mediafusion_url: str = "https://mediafusion.forthewizards.uk"
+    # Per-IP rate limits (0 turns one off). Behind a reverse proxy, set
+    # FORWARDED_ALLOW_IPS (read by Uvicorn) to the proxy's address or subnet
+    # so the real client IP is used.
+    rate_limit_per_minute: int = 120
+    rate_limit_generate_per_hour: int = 20
+
     # Prowlarr (optional): searches every indexer enabled there, e.g. EXT /
     # ext.to via Prowlarr's FlareSolverr proxy. Disabled unless URL and key
     # are both set.

@@ -1,3 +1,23 @@
+# Cauldron v0.9.4
+
+## New
+
+- **Per-IP rate limiting.** Each client IP is limited to 120 requests a
+  minute (`RATE_LIMIT_PER_MINUTE`; health checks and static files don't count)
+  and 20 new addon configs an hour (`RATE_LIMIT_GENERATE_PER_HOUR`). Requests
+  over a limit get `429` with `Retry-After`. Counters are kept in Redis when
+  it's configured, otherwise in memory. Set a limit to `0` to turn it off.
+  This keeps scripts from filling the config database or getting your server
+  blocked by torrent sites through repeated uncached searches.
+
+## Self-hosting behind a reverse proxy
+
+- Set **`FORWARDED_ALLOW_IPS`** to your proxy's address or Docker subnet (for
+  Nginx Proxy Manager, the `npm_default` network's subnet) so limits use each
+  client's real IP. Until it's set, requests from an untrusted proxy aren't
+  limited, and Cauldron logs a warning, so a missing setting never throttles
+  all your users together.
+
 # Cauldron v0.9.3
 
 ## Improved
