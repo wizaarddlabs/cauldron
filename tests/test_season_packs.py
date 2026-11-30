@@ -169,6 +169,14 @@ def test_pack_stream_plays_the_episode():
     assert "plays S03E05" in stream["title"]
 
 
+def test_next_episode_stays_in_the_same_pack():
+    pack = _stream("The.Bear.S03.1080p")
+    episode = _stream("The.Bear.S03E05.1080p", episode=None)
+
+    assert pack["behaviorHints"]["bingeGroup"] == f"cauldron-realdebrid-pack-{HASH}"
+    assert episode["behaviorHints"]["bingeGroup"] == "cauldron-realdebrid"
+
+
 def test_pack_has_no_p2p_stream():
     # Without a debrid file list Stremio would play an arbitrary file.
     assert _stream("The.Bear.S03.1080p", has_debrid=False) is None
