@@ -1,3 +1,47 @@
+# Cauldron v0.9.5
+
+## Security
+
+- **Access logs could contain a user's debrid API key.** Addon URLs from
+  older versions carry the whole config, API key included, as base64 in the
+  path, and the server's access log printed it in full. Short config IDs were
+  printed in full too. Every form of config in a request path is now shortened
+  to its first six characters, as 32-character IDs already were. If you've
+  shared server logs anywhere, keep in mind they may contain such keys.
+
+## Fixed
+
+- **One slow public site emptied all public results.** Every public site ran
+  under one shared 20-second limit, so a slow or rate-limited site (Nyaa, for
+  example) made searches drop TPB, YTS and EZTV results that had already
+  arrived. Each site now has its own time limit.
+- **TorBox cache status failed for popular titles.** Checking 255 torrents in
+  one request made the URL too long (HTTP 414), and every stream showed as
+  unknown. Hashes are now checked in batches of 100.
+- **Installing the bare `/manifest.json`** (skipping the setup page) gave a
+  silent 404 for every title. Stremio now shows **Configure** for it instead
+  of Install, and existing installs get one stream that links to the setup
+  page.
+
+## Improved
+
+- **Sites that refuse requests are paused.** A public site answering 403 (for
+  example 1337x blocked by Cloudflare) is skipped for 15 minutes, and a 429
+  for as long as the site asks (at most 15 minutes). Searches get faster, and
+  your server's IP is less likely to get banned for longer.
+- **Gentler on Nyaa:** one query per search instead of three. It's an anime
+  site that rate-limits quickly.
+- **Bitsearch** uses `bitsearch.eu` directly; `bitsearch.to` redirected every
+  request there.
+- **Every public site can be switched off:** `TPB_ENABLED`, `X1337_ENABLED`,
+  `NYAA_ENABLED`, `YTS_ENABLED`, `EZTV_ENABLED`, alongside the existing
+  `BITSEARCH_ENABLED`.
+
+## Documentation
+
+- Rate limiting **behind Cloudflare**: add Cloudflare's IP ranges to
+  `FORWARDED_ALLOW_IPS` so each visitor gets their own limit.
+
 # Cauldron v0.9.4
 
 ## New
