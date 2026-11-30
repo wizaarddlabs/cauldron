@@ -14,6 +14,9 @@ from app.models import CacheStatus, ResolveResponse
 settings = get_settings()
 logger = logging.getLogger(__name__)
 
+# download_state values of torrents not worth reusing.
+_FAILED_STATES = {"error", "failed", "stalled (no seeds)", "missingfiles"}
+
 
 class TorBoxClient(DebridClient):
     provider_name = "torbox"
@@ -64,6 +67,31 @@ class TorBoxClient(DebridClient):
             resp.raise_for_status()
             data = resp.json()
             return str(data["data"]["torrent_id"])
+
+    async def find_existing(self, info_hash: str) -> str | None:
+        """ID of a torrent with this hash already in the TorBox account."""
+
+        async with http_session(timeout=15) as client:
+            resp = await client.get(
+                f"{self._base}/torrents/mylist",
+                headers=self._headers,
+                params={"bypass_cache": "true"},
+            )
+            resp.raise_for_status()
+            items = resp.json().get("data") or []
+
+        info_hash = info_hash.lower()
+
+        for item in items if isinstance(items, list) else []:
+            if (
+                isinstance(item, dict)
+                and str(item.get("hash") or "").lower() == info_hash
+                and str(item.get("download_state") or "").lower() not in _FAILED_STATES
+                and item.get("id") is not None
+            ):
+                return str(item["id"])
+
+        return None
 
     async def list_files(self, torrent_id: str) -> list[dict]:
         url = f"{self._base}/torrents/mylist"

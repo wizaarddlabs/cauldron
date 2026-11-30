@@ -23,6 +23,9 @@ from app.models import CacheStatus, ResolveResponse
 
 logger = logging.getLogger(__name__)
 
+# Subfolder levels to look into for a transfer's files.
+_MAX_FOLDER_DEPTH = 3
+
 settings = get_settings()
 
 
@@ -81,6 +84,29 @@ class PremiumizeClient(DebridClient):
             data = resp.json()
         return data.get("content", [])
 
+    async def _streamable_files(self, folder_id: str, prefix: str = "", depth: int = 0) -> list[dict]:
+        """
+        Playable files under a folder, depth first, subfolders included
+        (season packs are often Show/Season 3/...). Each file's "name" is its
+        path within the transfer.
+        """
+
+        files: list[dict] = []
+
+        for item in await self._list_folder(folder_id):
+            if not isinstance(item, dict):
+                continue
+
+            name = str(item.get("name") or "")
+            path = f"{prefix}/{name}" if prefix else name
+
+            if item.get("type") == "folder" and item.get("id") and depth < _MAX_FOLDER_DEPTH:
+                files.extend(await self._streamable_files(item["id"], path, depth + 1))
+            elif item.get("type") == "file" and item.get("link"):
+                files.append({**item, "name": path})
+
+        return files
+
     async def list_files(self, torrent_id: str) -> list[dict]:
         # torrent_id here is a TRANSFER id -- resolve to folder_id first.
         transfer = await self._get_transfer_status(torrent_id)
@@ -105,12 +131,7 @@ class PremiumizeClient(DebridClient):
             return [(str(transfer.get("name") or ""), None)]
         if not transfer.get("folder_id"):
             return []
-        files = await self._list_folder(transfer["folder_id"])
-        return [
-            file_entry(f)
-            for f in files
-            if f.get("type") == "file" and f.get("link")
-        ]
+        return [file_entry(f) for f in await self._streamable_files(transfer["folder_id"])]
 
     async def get_playback_link(
         self, torrent_id: str, file_index: int | None = None
@@ -145,8 +166,7 @@ class PremiumizeClient(DebridClient):
                 )
 
             if folder_id:
-                files = await self._list_folder(folder_id)
-                streamable = [f for f in files if f.get("type") == "file" and f.get("link")]
+                streamable = await self._streamable_files(folder_id)
                 if not streamable:
                     raise RuntimeError("No streamable files found for this item on Premiumize")
                 idx = file_index if file_index is not None and file_index < len(streamable) else 0

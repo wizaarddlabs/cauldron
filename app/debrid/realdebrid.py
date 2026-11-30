@@ -4,12 +4,21 @@ Docs: https://api.real-debrid.com/
 """
 
 
+import logging
+
 from app.config import get_settings
 from app.debrid.base import DebridClient, file_entry
 from app.http_client import http_session
 from app.models import CacheStatus, ResolveResponse
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
+
+# Most recent account torrents to look through.
+_LIBRARY_LIMIT = 1000
+
+# Account torrents worth reusing at playback rather than adding again.
+_REUSABLE_STATUSES = {"downloaded", "downloading", "queued", "compressing", "uploading"}
 
 
 class RealDebridClient(DebridClient):
@@ -26,71 +35,71 @@ class RealDebridClient(DebridClient):
         }
 
 
+    async def library(self) -> list[dict]:
+        """
+        The account's torrents (most recent first): what the user has added,
+        with each one's hash and status.
+        """
+
+        async with http_session(timeout=15) as client:
+            resp = await client.get(
+                f"{self._base}/torrents",
+                headers=self._headers,
+                params={"limit": _LIBRARY_LIMIT},
+            )
+
+            # 204: no torrents in the account.
+            if resp.status_code == 204:
+                return []
+
+            resp.raise_for_status()
+            data = resp.json()
+
+        return [t for t in data if isinstance(t, dict)] if isinstance(data, list) else []
+
     async def check_cache(
         self,
         info_hashes: list[str]
     ) -> dict[str, CacheStatus]:
+        """
+        Real-Debrid has disabled its instant-availability endpoint, so there
+        is no way to ask whether a torrent is cached. Torrents already
+        downloaded in the user's own account are certain to play instantly;
+        everything else is unknown (not "uncached").
+        """
 
         if not info_hashes:
             return {}
 
-        result = {}
+        try:
+            ready = {
+                str(t.get("hash") or "").lower()
+                for t in await self.library()
+                if t.get("status") == "downloaded"
+            }
+        except Exception as exc:
+            logger.warning("Real-Debrid library lookup failed: %s", type(exc).__name__)
+            ready = set()
 
-        batch_size = 3
+        return {
+            h: CacheStatus.CACHED if h.lower() in ready else CacheStatus.UNKNOWN
+            for h in info_hashes
+        }
 
-        async with http_session(timeout=15) as client:
+    async def find_existing(self, info_hash: str) -> str | None:
+        """ID of a usable torrent with this hash already in the account."""
 
-            for i in range(0, len(info_hashes), batch_size):
+        info_hash = info_hash.lower()
 
-                batch = info_hashes[i:i + batch_size]
+        for torrent in await self.library():
+            if (
+                str(torrent.get("hash") or "").lower() == info_hash
+                and torrent.get("status") in _REUSABLE_STATUSES
+                and torrent.get("id")
+            ):
+                return str(torrent["id"])
 
-                hashes_path = "/".join(
-                    h.lower()
-                    for h in batch
-                )
-
-                url = (
-                    f"{self._base}"
-                    f"/torrents/instantAvailability/"
-                    f"{hashes_path}"
-                )
-
-                try:
-                    resp = await client.get(
-                        url,
-                        headers=self._headers
-                    )
-
-                    # RD disabled this endpoint. Treat it as no cache.
-                    if resp.status_code != 200:
-                        for h in batch:
-                            result[h] = CacheStatus.NOT_CACHED
-                        continue
-
-
-                    data = resp.json()
-
-                    for h in batch:
-
-                        entry = (
-                            data.get(h.lower())
-                            or data.get(h.upper())
-                        )
-
-                        if entry:
-                            result[h] = CacheStatus.CACHED
-                        else:
-                            result[h] = CacheStatus.NOT_CACHED
-
-
-                except Exception:
-
-                    for h in batch:
-                        result[h] = CacheStatus.NOT_CACHED
-
-
-        return result
-
+        return None
 
 
     async def add_magnet(
