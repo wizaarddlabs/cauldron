@@ -197,3 +197,30 @@ def test_bare_manifest_asks_for_configuration_and_streams_explain_it():
     (only,) = stream.json()["streams"]
     assert only["externalUrl"].endswith("/configure")
     assert "Set up Cauldron" in only["title"]
+
+
+def test_each_public_request_gets_a_third_of_the_site_limit():
+    s = PublicScraper()
+
+    assert s.timeout == pytest.approx(s._source_timeout / 3)
+
+
+async def test_prowlarr_timeout_is_logged_clearly(monkeypatch, caplog):
+    from app.scrapers import prowlarr as prowlarr_module
+
+    def handler(request):
+        if request.url.path == "/api/v1/search":
+            raise httpx.ReadTimeout("", request=request)
+        return httpx.Response(200, json=[])
+
+    settings = prowlarr_module.get_settings()
+    monkeypatch.setattr(settings, "prowlarr_url", "http://prowlarr.test")
+    monkeypatch.setattr(settings, "prowlarr_api_key", "KEY")
+    monkeypatch.setattr(http_client, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    try:
+        results = await prowlarr_module.ProwlarrScraper().search("Movie", media_type="movie")
+    finally:
+        monkeypatch.setattr(http_client, "_client", None)
+
+    assert results == []
+    assert "timed out" in caplog.text and "PROWLARR_INDEXER_IDS" in caplog.text

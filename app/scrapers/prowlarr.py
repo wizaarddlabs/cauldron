@@ -30,6 +30,8 @@ import logging
 import re
 from urllib.parse import parse_qs, quote, urlparse
 
+import httpx
+
 from app.config import get_settings
 from app.http_client import http_session
 from app.models import TorrentResult
@@ -174,8 +176,20 @@ class ProwlarrScraper(Scraper):
                     )
                     response.raise_for_status()
                     data = response.json()
+                except httpx.TimeoutException:
+                    logger.warning(
+                        "Prowlarr search timed out after %ss for %r: one of its indexers is "
+                        "slow; limit PROWLARR_INDEXER_IDS to faster ones",
+                        self.timeout,
+                        search_query,
+                    )
+                    return []
                 except Exception as exc:
-                    logger.warning("Prowlarr search failed for %r: %s", search_query, exc)
+                    logger.warning(
+                        "Prowlarr search failed for %r: %s",
+                        search_query,
+                        str(exc) or type(exc).__name__,
+                    )
                     return []
 
                 return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []

@@ -54,9 +54,11 @@ class PublicScraper(
     name = "public"
 
     def __init__(self):
-        self.timeout = settings.scrape_timeout_seconds
         # Leave time for merging before the aggregator's own limit.
         self._source_timeout = max(1.0, settings.scrape_timeout_seconds - 3)
+        # Per request: a site makes a few requests in a row, so one hung
+        # request must not use up the site's whole time limit.
+        self.timeout = max(1.0, self._source_timeout / 3)
         self._bitsearch_cache: dict[
             str,
             tuple[float, list[TorrentResult]]
