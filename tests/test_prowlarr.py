@@ -132,3 +132,64 @@ async def test_results_reach_stremio_through_the_aggregator(monkeypatch, prowlar
     results = await aggregator.search_all("Inception", media_type="movie", year=2010)
 
     assert {r.info_hash for r in results} == {HEX, HEX_B, HEX_C, HEX_D}
+
+
+async def test_magnets_never_carry_indexer_trackers_and_private_results_are_flagged(monkeypatch):
+    passkey = "PASSKEY123"
+    ygg_magnet = (
+        f"magnet:?xt=urn:btih:{HEX}&dn=Film"
+        f"&tr=https%3A%2F%2Ftracker.ygg.example%2F{passkey}%2Fannounce"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/indexer":
+            return httpx.Response(200, json=[
+                {"id": 7, "name": "YggReborn", "privacy": "private"},
+                {"id": 1, "name": "TPB", "privacy": "public"},
+            ])
+        if request.url.path == "/api/v1/search":
+            return httpx.Response(200, json=[
+                _release(title="Inception 2010 MULTi VFF 1080p", indexerId=7, indexer="YggReborn",
+                         magnetUrl=ygg_magnet),
+                _release(title="Inception 2010 1080p", indexerId=1, indexer="TPB", infoHash=HEX_B),
+            ])
+        return httpx.Response(404)
+
+    monkeypatch.setattr(http_client, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    try:
+        results = await _scraper(monkeypatch).search("Inception", media_type="movie")
+    finally:
+        monkeypatch.setattr(http_client, "_client", None)
+
+    by_hash = {r.info_hash: r for r in results}
+    ygg, tpb = by_hash[HEX], by_hash[HEX_B]
+
+    assert passkey not in ygg.magnet and "ygg" not in ygg.magnet
+    assert ygg.private is True
+    assert "&tr=" not in ygg.magnet
+
+    assert tpb.private is False
+    assert "tracker.opentrackr.org" in tpb.magnet
+
+
+async def test_indexer_list_failure_still_returns_clean_results(monkeypatch, prowlarr):
+    # The shared fake answers 404 for /api/v1/indexer.
+    results = await _scraper(monkeypatch).search("Inception", media_type="movie")
+
+    assert results
+    assert all(not r.private for r in results)
+    assert all(r.magnet.startswith(f"magnet:?xt=urn:btih:{r.info_hash}&dn=") for r in results)
+
+
+def test_private_results_get_no_p2p_stream():
+    from app.api.stream_format import build_stream
+    from app.models import TorrentResult
+
+    torrent = TorrentResult(
+        title="Film 2024 1080p", info_hash=HEX, magnet=f"magnet:?xt=urn:btih:{HEX}",
+        source="prowlarr", private=True,
+    )
+    common = dict(cache_status_map={}, base_url="https://addon.example", config="c" * 32)
+
+    assert build_stream(torrent, has_debrid=False, **common) is None
+    assert build_stream(torrent, has_debrid=True, provider="realdebrid", **common)["url"].endswith(HEX)

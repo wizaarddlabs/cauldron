@@ -20,6 +20,10 @@ class TorrentResult(BaseModel):
     quality: str | None = Field(default=None, description="e.g. 2160p, 1080p, 720p, CAM")
     codec: str | None = None
     published_at: str | None = None
+    private: bool = Field(
+        default=False,
+        description="From a private tracker: only playable through debrid caches, never P2P",
+    )
 
 
 class DebridProvider(str, Enum):
