@@ -13,6 +13,12 @@ info hash. Releases that come without one are resolved by following their
 download link one hop, since Prowlarr redirects magnet-only indexers to the
 magnet URI. Usenet results are ignored.
 
+Magnets are always rebuilt from the info hash. Prowlarr's own magnet links
+can carry a private tracker's passkey (YggTorrent, for example) in their
+tracker URLs, and Cauldron hands magnets to P2P users and API clients.
+Results from indexers Prowlarr marks as private are flagged so they are
+never offered as P2P streams: without the passkey nobody could download them.
+
 Disabled unless both PROWLARR_URL and PROWLARR_API_KEY are set.
 """
 
@@ -22,7 +28,7 @@ import asyncio
 import base64
 import logging
 import re
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from app.config import get_settings
 from app.http_client import http_session
@@ -43,6 +49,31 @@ _BASE32_HASH = re.compile(r"^[A-Za-z2-7]{32}$")
 # so one slow indexer can't hold up the whole search.
 _MAX_LINK_LOOKUPS = 15
 _LINK_LOOKUP_CONCURRENCY = 5
+
+# Public trackers for the magnets Cauldron builds for public-indexer results.
+_PUBLIC_TRACKERS = (
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.demonii.com:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://exodus.desync.com:6969/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+)
+
+
+def clean_magnet(info_hash: str, title: str | None, *, private: bool) -> str:
+    """
+    A magnet built from the hash alone, never from the indexer's link, so no
+    tracker URL (or passkey) from Prowlarr gets through. Public results get
+    public trackers; private ones none, as nothing outside the tracker can
+    serve them.
+    """
+
+    magnet = f"magnet:?xt=urn:btih:{info_hash}"
+    if title:
+        magnet += "&dn=" + quote(title, safe="")
+    if not private:
+        magnet += "".join("&tr=" + quote(t, safe="") for t in _PUBLIC_TRACKERS)
+    return magnet
 
 
 def hash_from_magnet(magnet: str | None) -> str | None:
@@ -150,17 +181,43 @@ class ProwlarrScraper(Scraper):
                 return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
 
             # Concurrent: the aggregator gives each source one overall time limit.
-            batches = await asyncio.gather(
-                *(run(q) for q in self._queries(query, season, episode, media_type))
+            private_ids, *batches = await asyncio.gather(
+                self._private_indexer_ids(client),
+                *(run(q) for q in self._queries(query, season, episode, media_type)),
             )
             releases = [release for batch in batches for release in batch]
 
-            results = await self._to_results(client, releases)
+            results = await self._to_results(client, releases, private_ids)
 
         logger.info("Prowlarr: %d releases -> %d torrents", len(releases), len(results))
         return results
 
-    async def _to_results(self, client, releases: list[dict]) -> list[TorrentResult]:
+    async def _private_indexer_ids(self, client) -> set[int]:
+        """IDs of the indexers Prowlarr lists as private or semi-private."""
+
+        try:
+            response = await client.get(f"{self.base_url}/api/v1/indexer")
+            response.raise_for_status()
+            indexers = response.json()
+        except Exception as exc:
+            logger.warning("Prowlarr indexer list failed: %s", exc)
+            return set()
+
+        if not isinstance(indexers, list):
+            return set()
+
+        return {
+            indexer["id"]
+            for indexer in indexers
+            if isinstance(indexer, dict)
+            and isinstance(indexer.get("id"), int)
+            and str(indexer.get("privacy", "")).lower() in ("private", "semiprivate")
+        }
+
+    async def _to_results(
+        self, client, releases: list[dict], private_ids: set[int] | None = None
+    ) -> list[TorrentResult]:
+        private_ids = private_ids or set()
         results: list[TorrentResult] = []
         unresolved: list[dict] = []
 
@@ -171,7 +228,7 @@ class ProwlarrScraper(Scraper):
             info_hash = self._hash_of(release)
 
             if info_hash:
-                results.append(self._result(release, info_hash))
+                results.append(self._result(release, info_hash, private_ids))
             elif release.get("downloadUrl") or release.get("magnetUrl"):
                 unresolved.append(release)
 
@@ -181,7 +238,7 @@ class ProwlarrScraper(Scraper):
             async def resolve(release: dict) -> TorrentResult | None:
                 async with semaphore:
                     info_hash = await self._hash_from_link(client, release)
-                return self._result(release, info_hash) if info_hash else None
+                return self._result(release, info_hash, private_ids) if info_hash else None
 
             resolved = await asyncio.gather(
                 *(resolve(r) for r in unresolved[:_MAX_LINK_LOOKUPS])
@@ -228,7 +285,7 @@ class ProwlarrScraper(Scraper):
         return None
 
     @staticmethod
-    def _result(release: dict, info_hash: str) -> TorrentResult:
+    def _result(release: dict, info_hash: str, private_ids: set[int] | None = None) -> TorrentResult:
         title = str(release.get("title") or "")
 
         def as_int(value):
@@ -237,14 +294,13 @@ class ProwlarrScraper(Scraper):
             except (TypeError, ValueError):
                 return None
 
+        private = release.get("indexerId") in (private_ids or set())
+
         return TorrentResult(
             title=title,
             info_hash=info_hash,
-            magnet=(
-                release.get("magnetUrl")
-                if str(release.get("magnetUrl") or "").lower().startswith("magnet:")
-                else f"magnet:?xt=urn:btih:{info_hash}"
-            ),
+            magnet=clean_magnet(info_hash, title, private=private),
+            private=private,
             size_bytes=as_int(release.get("size")),
             seeders=as_int(release.get("seeders")),
             leechers=as_int(release.get("leechers")),

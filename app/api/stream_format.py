@@ -48,6 +48,11 @@ def build_stream(
     if episode is not None and not has_debrid:
         return None
 
+    # Private-tracker torrents can only come from a debrid cache: without the
+    # tracker's passkey, P2P clients can't find any peers.
+    if getattr(torrent, "private", False) and not has_debrid:
+        return None
+
     info_hash = str(
         getattr(
             torrent,

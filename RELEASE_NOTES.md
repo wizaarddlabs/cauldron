@@ -1,3 +1,21 @@
+# Cauldron v0.9.1
+
+## Security
+
+- **Private-tracker passkeys can no longer leak through Prowlarr results.**
+  Cauldron used Prowlarr's magnet links as they were, and a private tracker's
+  magnet (YggTorrent / YggReborn, for example) carries the account passkey
+  in its tracker URL. Those magnets reached P2P users' streams and the
+  `/search` API. Magnets for Prowlarr results are now always built from the
+  info hash, with public trackers for public indexers only.
+
+## Improved
+
+- **Private indexers work through debrid.** Results from indexers Prowlarr
+  marks as private are offered only through debrid, where cached torrents
+  play. P2P users don't get them, since they can't be downloaded without the
+  passkey.
+
 # Cauldron v0.9.0
 
 ## New

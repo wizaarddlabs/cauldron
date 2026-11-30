@@ -801,6 +801,15 @@ container name, or use the host's LAN address and port. Results show the
 indexer they came from (e.g. `Cauldron • EXT • 1080p`) and go through the same
 title validation as every other source. Torrent results only; usenet is ignored.
 
+**Private trackers** (for example YggTorrent / YggReborn) are safe to add.
+Cauldron never passes on Prowlarr's magnet links, whose tracker URLs can
+contain your passkey; it builds its own from the info hash. Results from
+indexers Prowlarr lists as private are only offered through debrid and play
+when the debrid service already has them cached. P2P users don't get them,
+since nobody can download a private torrent without the passkey. In that
+indexer's Prowlarr settings, turn on **Prefer Magnet URL** so Cauldron gets
+the info hash.
+
 ---
 
 # Optional Bitsearch Integration
