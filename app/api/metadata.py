@@ -45,8 +45,10 @@ async def resolve_media(type_: str, id_: str):
     )
 
     try:
+        # Cinemeta redirects some titles (to cinemeta-live.strem.io).
         async with http_session(
-            timeout=15
+            timeout=15,
+            follow_redirects=True,
         ) as client:
             response = await client.get(url)
             response.raise_for_status()
