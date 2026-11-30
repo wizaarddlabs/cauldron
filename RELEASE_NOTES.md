@@ -1,3 +1,17 @@
+# Cauldron v0.9.3
+
+## Improved
+
+- **"Next episode" stays in the season pack you're watching.** Each pack
+  stream now has its own Stremio binge group. When Stremio autoplays the next
+  episode, it picks the same pack, which is already on your debrid service and
+  starts quickly, instead of whichever stream comes first.
+
+## Project
+
+- The test suite no longer prints Starlette's test-client deprecation
+  warning (the dev requirements now include `httpx2`).
+
 # Cauldron v0.9.2
 
 ## Fixed
