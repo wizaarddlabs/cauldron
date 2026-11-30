@@ -19,7 +19,7 @@ and resolving playback links.
 import logging
 
 from app.config import get_settings
-from app.debrid.base import DebridClient, file_entry
+from app.debrid.base import DebridClient, check_in_batches, file_entry
 from app.http_client import http_session
 from app.models import CacheStatus, ResolveResponse, TorrentResult
 
@@ -48,7 +48,14 @@ class TorrinClient(DebridClient):
     #   { "<hash>": { "rd": [{...}] } }
     # A non-empty rd array means the hash is cached.
 
-    async def check_cache(
+    async def check_cache(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
+        if not info_hashes:
+            return {}
+        return await check_in_batches(
+            info_hashes, 100, self._check_cache_batch, "Torrin"
+        )
+
+    async def _check_cache_batch(
         self,
         info_hashes: list[str],
     ) -> dict[str, CacheStatus]:
