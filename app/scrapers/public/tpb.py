@@ -32,7 +32,7 @@ class PirateBayMixin:
                 timeout=self.timeout
             ) as client:
 
-                for query in queries[:5]:
+                for query in queries[:3]:
 
                     try:
                         url = (

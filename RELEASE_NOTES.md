@@ -1,3 +1,17 @@
+# Cauldron v0.9.6
+
+## Fixed
+
+- **TPB results were often lost.** TPB ran up to five searches one after
+  another, each allowed the full 20 seconds, so one slow response from apibay
+  used up the site's whole time limit and all its results were dropped. Each
+  public-site request now gets a third of the site's limit, and TPB runs three
+  searches instead of five.
+- **Prowlarr timeouts were logged with an empty message.** They now say the
+  search timed out, and that one of Prowlarr's indexers is slow. Prowlarr
+  only answers once every enabled indexer has, so limit
+  `PROWLARR_INDEXER_IDS` to the fast ones.
+
 # Cauldron v0.9.5
 
 ## Security
