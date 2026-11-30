@@ -28,6 +28,7 @@ class EztvMixin:
 
         try:
             async with http_session(
+                source="eztv",
                 timeout=self.timeout
             ) as client:
 

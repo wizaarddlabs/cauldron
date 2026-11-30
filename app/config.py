@@ -50,7 +50,15 @@ class Settings(BaseSettings):
     httpx_max_connections: int = 100  # Max concurrent connections in the shared HTTP pool
     httpx_max_keepalive_connections: int = 20  # Idle connections kept open for reuse
     bitsearch_enabled: bool = True
-    bitsearch_api_base: str = "https://bitsearch.to/api/v1"
+    # bitsearch.to redirects every request to bitsearch.eu.
+    bitsearch_api_base: str = "https://bitsearch.eu/api/v1"
+    # Public torrent sites (each can be turned off). A site that answers
+    # 403 / 429 is also paused automatically for a few minutes.
+    tpb_enabled: bool = True
+    x1337_enabled: bool = True
+    nyaa_enabled: bool = True
+    yts_enabled: bool = True
+    eztv_enabled: bool = True
     bitsearch_api_key: str | None = None
     bitsearch_cache_ttl_seconds: int = 60 * 60
     # Zilean is a self-hosted, optional index of DMM hash-list metadata.

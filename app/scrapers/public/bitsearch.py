@@ -59,6 +59,7 @@ class BitsearchMixin:
 
         try:
             async with http_session(
+                source="bitsearch",
                 timeout=self.timeout,
                 follow_redirects=True,
             ) as client:

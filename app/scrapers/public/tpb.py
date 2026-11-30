@@ -28,6 +28,7 @@ class PirateBayMixin:
 
         try:
             async with http_session(
+                source="tpb",
                 timeout=self.timeout
             ) as client:
 

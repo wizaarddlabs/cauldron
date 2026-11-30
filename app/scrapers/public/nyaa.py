@@ -34,6 +34,7 @@ class NyaaMixin:
 
         try:
             async with http_session(
+                source="nyaa",
                 timeout=self.timeout
             ) as client:
 

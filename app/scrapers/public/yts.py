@@ -26,6 +26,7 @@ class YtsMixin:
 
         try:
             async with http_session(
+                source="yts",
                 timeout=self.timeout
             ) as client:
 

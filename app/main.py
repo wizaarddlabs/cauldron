@@ -53,11 +53,40 @@ async def manifest():
         "types": ["movie", "series"],
         "catalogs": [],
         "resources": ["stream"],
+        "idPrefixes": ["tt"],
         "background": f"{settings.addon_url}/static/cauldron.png",
         "logo": f"{settings.addon_url}/static/cauldron.png",
+        # This manifest has no settings: Stremio offers "Configure" (the
+        # setup page) instead of installing it as is.
+        "behaviorHints": {"configurable": True, "configurationRequired": True},
     }
     logger.debug("Manifest response: %s", response)
     return response
+
+
+@app.get("/stream/{type_}/{media_id}.json")
+async def unconfigured_stream(type_: str, media_id: str):
+    """
+    Streams requested through the bare /manifest.json, installed without
+    going through the setup page: answer with one stream that says so,
+    rather than a 404 that shows nothing in Stremio.
+    """
+
+    configure_url = f"{settings.addon_url.rstrip('/')}/configure"
+
+    return {
+        "streams": [
+            {
+                "name": "🧙 Cauldron",
+                "title": (
+                    "Set up Cauldron first\n"
+                    "This install has no settings. Open the setup page, "
+                    "choose your provider and install the addon URL it gives you."
+                ),
+                "externalUrl": configure_url,
+            }
+        ]
+    }
 
 
 # ==================================================

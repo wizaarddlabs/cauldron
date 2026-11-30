@@ -17,6 +17,7 @@ import logging
 
 from app.config import get_settings
 from app.models import TorrentResult
+from app.scrapers import source_health
 from app.scrapers.base import Scraper
 from app.scrapers.public.bitsearch import BitsearchMixin
 from app.scrapers.public.common import extract_quality, parse_size
@@ -54,6 +55,8 @@ class PublicScraper(
 
     def __init__(self):
         self.timeout = settings.scrape_timeout_seconds
+        # Leave time for merging before the aggregator's own limit.
+        self._source_timeout = max(1.0, settings.scrape_timeout_seconds - 3)
         self._bitsearch_cache: dict[
             str,
             tuple[float, list[TorrentResult]]
@@ -81,40 +84,43 @@ class PublicScraper(
             media_type,
         )
 
-        tasks = [
-            self._search_tpb(queries, imdb_id),
-            self._search_1337x(queries),
-            self._search_nyaa(queries),
+        # (source name, enabled, search factory). Sources are started only
+        # when enabled and not cooling down after a 403 / 429.
+        sources = [
+            ("tpb", settings.tpb_enabled, lambda: self._search_tpb(queries, imdb_id)),
+            ("1337x", settings.x1337_enabled, lambda: self._search_1337x(queries)),
+            # Anime-only site that rate-limits quickly: one query is enough.
+            ("nyaa", settings.nyaa_enabled, lambda: self._search_nyaa(queries[:1])),
+            ("bitsearch", settings.bitsearch_enabled, lambda: self._search_bitsearch(queries[0])),
+            (
+                "zilean",
+                settings.zilean_enabled and bool(imdb_id),
+                lambda: self._search_zilean(imdb_id, season, episode),
+            ),
+            (
+                "yts",
+                settings.yts_enabled and media_type == "movie",
+                lambda: self._search_yts(queries, imdb_id),
+            ),
+            (
+                "eztv",
+                settings.eztv_enabled and media_type == "series",
+                lambda: self._search_eztv(queries, imdb_id),
+            ),
         ]
 
-        if settings.bitsearch_enabled:
-            tasks.append(
-                self._search_bitsearch(queries[0])
-            )
-
-        if settings.zilean_enabled and imdb_id:
-            tasks.append(
-                self._search_zilean(
-                    imdb_id,
-                    season,
-                    episode,
+        tasks = []
+        for name, enabled, start in sources:
+            if not enabled:
+                continue
+            if not source_health.is_available(name):
+                logger.debug(
+                    "Skipping %s: cooling down for %.0fs more",
+                    name,
+                    source_health.seconds_left(name),
                 )
-            )
-
-        if media_type == "movie":
-            tasks.append(
-                self._search_yts(
-                    queries,
-                    imdb_id,
-                )
-            )
-        elif media_type == "series":
-            tasks.append(
-                self._search_eztv(
-                    queries,
-                    imdb_id,
-                )
-            )
+                continue
+            tasks.append(self._limited(name, start()))
 
         results_lists = await asyncio.gather(
             *tasks,
@@ -142,6 +148,22 @@ class PublicScraper(
         )
 
         return unique_results
+
+    async def _limited(self, name: str, search) -> list[TorrentResult]:
+        """
+        One source's search with its own time limit, a little under the
+        aggregator's limit for the whole public scraper: a slow site is
+        dropped on its own instead of taking every other site's results
+        down with it.
+        """
+
+        try:
+            return await asyncio.wait_for(search, timeout=self._source_timeout)
+        except TimeoutError:
+            logger.warning("Public source %s timed out after %.0fs", name, self._source_timeout)
+            return []
+        except source_health.SourceCoolingDown:
+            return []
 
     def _build_queries(
         self,

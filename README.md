@@ -823,6 +823,20 @@ FORWARDED_ALLOW_IPS=172.18.0.0/16
 If it's not set, Cauldron doesn't rate-limit requests from a proxy it doesn't
 trust, and logs a warning. That keeps all users from sharing one limit.
 
+**Behind Cloudflare** (proxied DNS, the orange cloud), Cloudflare's edge servers
+sit between visitors and your proxy, and thousands of visitors share each one.
+Trust Cloudflare's published ranges as well
+([cloudflare.com/ips](https://www.cloudflare.com/ips/)) so each visitor gets
+their own limit:
+
+```text
+FORWARDED_ALLOW_IPS=172.18.0.0/16,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32
+```
+
+Uvicorn reads `X-Forwarded-For` from the right and skips trusted addresses,
+so the first untrusted one is the visitor. If the access log shows real
+visitor addresses rather than `172.64.x`–`172.71.x` or `104.x`, it's working.
+
 ---
 
 # Optional Zilean Integration
@@ -917,7 +931,23 @@ Cauldron can aggregate results from the following sources:
 
 Not every source is enabled in every deployment.
 
-Individual integrations can be controlled through the corresponding environment variables.
+Each public site can be turned off:
+
+```text
+TPB_ENABLED=true
+X1337_ENABLED=true
+NYAA_ENABLED=true
+YTS_ENABLED=true
+EZTV_ENABLED=true
+BITSEARCH_ENABLED=true
+```
+
+A site that answers **403** (usually Cloudflare blocking your server) is
+skipped for 15 minutes, and one that answers **429** (rate limited) for as
+long as it asks in `Retry-After` (5 minutes if it doesn't say, at most 15).
+Each site also has its own time limit, so one slow site no longer costs the
+results of all the others. Nyaa, an anime site that rate-limits quickly, gets
+one query per search.
 
 Regardless of source, returned results pass through Cauldron's validation pipeline before being presented to Stremio.
 
