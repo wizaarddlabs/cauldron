@@ -1,3 +1,26 @@
+# Cauldron v0.9.7
+
+## Improved
+
+- **Much faster results in Stremio.** Searches used to wait for the slowest
+  source, often Prowlarr or a rate-limited site, so results took 15–20
+  seconds. Cauldron now replies after about 4.5 seconds, once the sources
+  that have answered include results for the title. Comet, MediaFusion,
+  Zilean, TPB and EZTV usually answer in under a second. Slower sources keep
+  running in the background.
+- **Repeat requests are near-instant.** The complete result set, including
+  the slow sources, is cached for 30 minutes per title and episode, so the
+  next request for it is answered straight from the cache, whoever makes it.
+  Debrid cache status (⚡) is still checked live each time, and results from
+  your own Torrin account are never shared.
+- **Each public site now counts as a separate source,** so a slow one such as
+  Nyaa no longer holds back fast ones such as Zilean, TPB and EZTV.
+
+Settings, if you want to tune it: `SEARCH_SOFT_TIMEOUT_SECONDS` (4.5),
+`CACHE_TTL_STREAM_SEARCH` (1800) and `SCRAPE_TIMEOUT_SECONDS` (20, the most
+any one source may take). If nothing usable has arrived after 4.5 seconds,
+Cauldron keeps waiting rather than returning an empty list.
+
 # Cauldron v0.9.6
 
 ## Fixed
