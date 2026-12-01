@@ -451,14 +451,22 @@ def matches_required_languages(
 ) -> bool:
     """
     True if the release is tagged with at least one required language.
-    "unknown" matches releases without any language tag (often English).
+    "unknown" matches releases without any language tag, and so does
+    "english", since English releases usually carry no tag.
     No required languages means no restriction.
     """
 
     if not required:
         return True
 
-    return _matches_any(detect_languages(title), required)
+    detected = detect_languages(title)
+
+    # English is assumed when a release names no language, as in
+    # matches_language: most English releases carry no language tag.
+    if "english" in {lang.lower() for lang in required} and _has_no_language_tag(detected):
+        return True
+
+    return _matches_any(detected, required)
 
 
 def matches_excluded_languages(

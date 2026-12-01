@@ -26,6 +26,7 @@ from app.config import get_settings
 from app.config_store import load_config
 from app.debrid.base import EpisodeNotInPack
 from app.debrid.factory import get_debrid_client
+from app.filtering.episodes import title_matches_episode
 from app.logging_utils import mask_config_id, redact_value
 from app.models import CacheStatus, DebridProvider
 from app.scrapers.aggregator import search_all
@@ -489,11 +490,6 @@ async def _stream(
     ):
         season = int(media["season"])
         episode = int(media["episode"])
-        patterns = [
-            f"s{season:02d}e{episode:02d}",
-            f"s{season}e{episode}",
-            f"{season}x{episode:02d}",
-        ]
 
         # Season packs for this season stay when the config allows them;
         # playback then picks the episode's file out of the pack.
@@ -502,10 +498,7 @@ async def _stream(
         results = [
             torrent
             for torrent in results
-            if any(
-                pattern in str(getattr(torrent, "title", "")).lower()
-                for pattern in patterns
-            )
+            if title_matches_episode(getattr(torrent, "title", ""), season, episode)
             or (
                 allow_packs
                 and pack_covers_season(getattr(torrent, "title", ""), season)
