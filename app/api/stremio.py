@@ -35,11 +35,17 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _apply_configured_filters(results, cfg):
+def _apply_configured_filters(results, cfg, dropped: dict | None = None):
+    """Apply the config's filters; ``dropped`` receives counts per filter."""
+
     from app.filtering.pipeline import FilterPipeline
 
     try:
-        return FilterPipeline(cfg).apply(results)
+        pipeline = FilterPipeline(cfg)
+        filtered = pipeline.apply(results)
+        if dropped is not None:
+            dropped.update(pipeline.dropped)
+        return filtered
     except Exception as exc:
         logger.exception("Filtering pipeline failed")
         raise HTTPException(
@@ -306,6 +312,37 @@ def _missing_key_notice(config: str) -> dict | None:
     }
 
 
+def _describe_dropped(dropped: dict[str, int]) -> str:
+    """'resolution 12, language 3', largest first."""
+
+    return ", ".join(
+        f"{reason} {count}"
+        for reason, count in sorted(dropped.items(), key=lambda item: -item[1])
+    )
+
+
+def _filtered_out_notice(total: int, dropped: dict[str, int]) -> dict | None:
+    """
+    A stream explaining that the user's own filters hid every result, so an
+    empty list doesn't look like the addon found nothing.
+    """
+
+    if not dropped:
+        return None
+
+    reasons = ", ".join(sorted(dropped, key=lambda reason: -dropped[reason]))
+    found = f"{total} result{'s' if total != 1 else ''}"
+
+    return {
+        "name": "🧙 Cauldron",
+        "title": (
+            f"🔍 {found} hidden by your filters ({reasons})\n"
+            "Loosen them on the setup page and install the new addon URL."
+        ),
+        "externalUrl": f"{get_settings().addon_url.rstrip('/')}/configure",
+    }
+
+
 async def _stream(
     request: Request,
     config: str,
@@ -553,10 +590,16 @@ async def _stream(
         False,
     )
 
+    # Results each of the user's filters removed, for the log and the
+    # "hidden by your filters" notice.
+    before_filters = len(results)
+    dropped: dict[str, int] = {}
+
     if (
         cached_only
         and accounts
     ):
+        before_cached_only = len(results)
         results = [
             torrent
             for torrent in results
@@ -577,6 +620,9 @@ async def _stream(
             len(results),
         )
 
+        if len(results) < before_cached_only:
+            dropped["not cached"] = before_cached_only - len(results)
+
     # -----------------------------------------------------
     # FILTERING
     # -----------------------------------------------------
@@ -584,11 +630,21 @@ async def _stream(
     results = _apply_configured_filters(
         results,
         cfg,
+        dropped,
     )
 
     logger.info(
         "AFTER FILTER PIPELINE: %d",
         len(results),
+    )
+
+    if dropped:
+        logger.info("FILTERED OUT: %s", _describe_dropped(dropped))
+
+    filter_notice = (
+        _filtered_out_notice(before_filters, dropped)
+        if before_filters and not results
+        else None
     )
 
     # -----------------------------------------------------
@@ -739,6 +795,9 @@ async def _stream(
         "RETURNING STREAMS: %d",
         len(streams),
     )
+
+    if not streams and filter_notice:
+        streams = [filter_notice]
 
     return {
         "streams": streams
