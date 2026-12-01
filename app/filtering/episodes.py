@@ -1,0 +1,55 @@
+"""
+Does a release name match the requested episode?
+
+    Show.S03E05.1080p / Show S3E5 / Show.S03.E05 / S03E04E05 / 3x05
+    Season 1 only (anime and other absolute numbering):
+    [Group] Show - 05 [1080p] / Show Episode 5 / Show E05 / Show Ep.05
+
+Numbers must match exactly: S01E1 does not match S01E10, and 1x01 does not
+match 11x01.
+"""
+
+from __future__ import annotations
+
+import re
+
+# Any season marker, to reject a bare episode number that names another season.
+_SEASON_MARKER = re.compile(r"(?<![a-z0-9])(?:s|season[ ._-]*)0*(\d{1,2})(?![0-9])", re.IGNORECASE)
+
+
+def _exact_patterns(season: int, episode: int) -> list[re.Pattern]:
+    return [
+        # S03E05, S3E5, S03.E05, S03 E05, multi-episode S03E04E05 / S03E04-E05
+        re.compile(
+            rf"(?<![a-z0-9])s0*{season}[ ._-]?(?:e\d{{1,4}}[ ._-]?-?)*e0*{episode}(?![0-9])",
+            re.IGNORECASE,
+        ),
+        # 3x05
+        re.compile(rf"(?<![a-z0-9])0*{season}x0*{episode}(?![0-9])", re.IGNORECASE),
+    ]
+
+
+def _absolute_patterns(episode: int) -> list[re.Pattern]:
+    return [
+        # Episode 5, Ep05, Ep.05, E05
+        re.compile(rf"(?<![a-z0-9])(?:episode|ep|e)[ ._-]?0*{episode}(?![0-9])", re.IGNORECASE),
+        # Anime style: "Show - 05 [1080p]", "Show - 05v2", "Show - 05 (BD)"
+        re.compile(rf"\s-\s0*{episode}(?:v\d)?(?=\s|\[|\(|\.|$)", re.IGNORECASE),
+    ]
+
+
+def title_matches_episode(title: str | None, season: int, episode: int) -> bool:
+    title = str(title or "")
+
+    if any(pattern.search(title) for pattern in _exact_patterns(season, episode)):
+        return True
+
+    # Absolute episode numbers only stand for season 1, and only when the name
+    # doesn't name a different season.
+    if season != 1:
+        return False
+
+    if any(int(m.group(1)) != season for m in _SEASON_MARKER.finditer(title)):
+        return False
+
+    return any(pattern.search(title) for pattern in _absolute_patterns(episode))

@@ -113,3 +113,4 @@ def test_no_notice_when_something_is_left(monkeypatch):
 
 def test_no_notice_when_nothing_was_found(monkeypatch):
     assert _stream(monkeypatch, {"provider": "p2p"}, []) == []
+
