@@ -266,7 +266,8 @@ async def config_manifest(config_id: str):
 # HOME / SETTINGS PAGE
 # =========================================================
 
-@router.get("/", response_class=HTMLResponse)
+# HEAD too: uptime monitors check the home page with HEAD.
+@router.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def home(request: Request):
 
     return _render_settings(

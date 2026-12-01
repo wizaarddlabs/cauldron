@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
 from app.api.debrid_accounts import (
+    PROVIDER_LABELS,
     STREAM_MODE_BEST,
     STREAM_MODES,
     DebridAccount,
@@ -261,6 +262,51 @@ def _external_base_url(request: Request) -> str:
 
 @router.get("/{config}/stream/{type}/{id}.json")
 async def stream(
+    request: Request,
+    config: str,
+    type: str,
+    id: str,
+):
+    result = await _stream(request, config, type, id)
+
+    notice = _missing_key_notice(config)
+    if notice:
+        result["streams"] = [notice, *result.get("streams", [])]
+
+    return result
+
+
+def _missing_key_notice(config: str) -> dict | None:
+    """
+    A stream telling the user their debrid key is missing, for configs that
+    name a debrid provider but hold no usable key (created by older versions
+    before the setup page required one). Their searches fall back to P2P
+    streams without it, which is otherwise invisible to them.
+    """
+
+    cfg = load_config(config) or {}
+
+    if _configured_accounts(cfg):
+        return None
+
+    provider = str(cfg.get("provider") or "").strip().lower()
+    label = PROVIDER_LABELS.get(provider)
+
+    if not label:
+        return None
+
+    return {
+        "name": "🧙 Cauldron",
+        "title": (
+            f"⚠️ Your {label} API key is missing\n"
+            "Showing P2P streams only. Open the setup page, add your key "
+            "and install the new addon URL."
+        ),
+        "externalUrl": f"{get_settings().addon_url.rstrip('/')}/configure",
+    }
+
+
+async def _stream(
     request: Request,
     config: str,
     type: str,
