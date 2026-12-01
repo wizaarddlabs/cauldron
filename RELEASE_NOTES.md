@@ -1,3 +1,15 @@
+# Cauldron v0.9.11
+
+## Fixed
+
+- **Anime episodes were never found.** Anime releases number episodes
+  without a season (`[Group] Show - 11 [1080p]`, `Show Episode 11`), so the
+  episode filter dropped every one. For season 1, these absolute episode
+  numbers now match, unless the name says it's a different season.
+- **The episode filter kept the wrong episodes.** It matched text anywhere in
+  the name, so episode 1 also matched S01E10-S01E19, and 1x01 matched 11x01.
+  Episode and season numbers now have to match exactly.
+
 # Cauldron v0.9.10
 
 ## Fixed
