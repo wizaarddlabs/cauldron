@@ -909,6 +909,13 @@ since nobody can download a private torrent without the passkey. In that
 indexer's Prowlarr settings, turn on **Prefer Magnet URL** so Cauldron gets
 the info hash.
 
+Some indexers (LimeTorrents, for example) don't include the info hash in
+search results, so Prowlarr has to open each release's page to get the magnet,
+a couple of seconds apart. Cauldron keeps whatever resolves within its time
+limit and skips the rest, but those indexers add little and slow Prowlarr
+down: leave them out of `PROWLARR_INDEXER_IDS` if you see
+`download-link lookups cut off` in the logs.
+
 ---
 
 # Optional Bitsearch Integration

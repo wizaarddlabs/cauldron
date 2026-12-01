@@ -155,6 +155,11 @@ class ProwlarrScraper(Scraper):
             else []
         )
 
+        # Everything, link lookups included, must finish inside the
+        # aggregator's limit for this source, or all results are lost.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(1.0, get_settings().scrape_timeout_seconds - 2)
+
         async with http_session(
             timeout=self.timeout,
             headers={"X-Api-Key": self.api_key, "Accept": "application/json"},
@@ -201,7 +206,7 @@ class ProwlarrScraper(Scraper):
             )
             releases = [release for batch in batches for release in batch]
 
-            results = await self._to_results(client, releases, private_ids)
+            results = await self._to_results(client, releases, private_ids, deadline)
 
         logger.info("Prowlarr: %d releases -> %d torrents", len(releases), len(results))
         return results
@@ -229,7 +234,11 @@ class ProwlarrScraper(Scraper):
         }
 
     async def _to_results(
-        self, client, releases: list[dict], private_ids: set[int] | None = None
+        self,
+        client,
+        releases: list[dict],
+        private_ids: set[int] | None = None,
+        deadline: float | None = None,
     ) -> list[TorrentResult]:
         private_ids = private_ids or set()
         results: list[TorrentResult] = []
@@ -254,10 +263,32 @@ class ProwlarrScraper(Scraper):
                     info_hash = await self._hash_from_link(client, release)
                 return self._result(release, info_hash, private_ids) if info_hash else None
 
-            resolved = await asyncio.gather(
-                *(resolve(r) for r in unresolved[:_MAX_LINK_LOOKUPS])
-            )
+            # Some indexers (LimeTorrents) only give the magnet on a details
+            # page, which Prowlarr fetches a couple of seconds apart: keep
+            # what resolves before the deadline, drop the rest.
+            tasks = [
+                asyncio.ensure_future(resolve(r)) for r in unresolved[:_MAX_LINK_LOOKUPS]
+            ]
+            remaining = None
+            if deadline is not None:
+                remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+            done, pending = await asyncio.wait(tasks, timeout=remaining)
+
+            for task in pending:
+                task.cancel()
+
+            resolved = [
+                task.result()
+                for task in done
+                if not task.cancelled() and task.exception() is None
+            ]
             results.extend(r for r in resolved if r)
+
+            if pending:
+                logger.info(
+                    "Prowlarr: %d download-link lookups cut off at the time limit",
+                    len(pending),
+                )
 
             skipped = len(unresolved) - sum(1 for r in resolved if r)
             if skipped:
