@@ -257,7 +257,9 @@ async def _store_results(key: str, results: list[TorrentResult]) -> None:
         await cache_set(
             key,
             [result.model_dump(mode="json") for result in results],
-            settings.cache_ttl_stream_search,
+            settings.cache_ttl_stream_search
+            if results
+            else settings.cache_ttl_stream_search_empty,
         )
     except Exception as exc:
         logger.debug("Search cache write failed: %s", exc)

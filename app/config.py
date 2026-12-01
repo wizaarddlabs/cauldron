@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # Stremio searches: complete result sets per title/episode, so repeat
     # requests (and other users) don't wait for every source again.
     cache_ttl_stream_search: int = 60 * 30
+    # Searches that found nothing: short, so a newly released episode or
+    # film shows up soon after its first release appears.
+    cache_ttl_stream_search_empty: int = 60 * 5
     redis_max_memory: str = "512mb"      # Redis max memory limit for production
     redis_eviction_policy: str = "allkeys-lru"  # Evict least recently used keys
     disable_cache: bool = False  # Allow running without Redis for minimal setup
