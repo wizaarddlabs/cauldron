@@ -17,7 +17,7 @@ retired, so stream_link is null for nearly everything now. Use `link`.
 import logging
 
 from app.config import get_settings
-from app.debrid.base import DebridClient, file_entry
+from app.debrid.base import DebridClient, check_in_batches, file_entry
 from app.http_client import http_session
 from app.models import CacheStatus, ResolveResponse
 
@@ -38,6 +38,13 @@ class PremiumizeClient(DebridClient):
         self._params = {"apikey": api_key}
 
     async def check_cache(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
+        if not info_hashes:
+            return {}
+        return await check_in_batches(
+            info_hashes, 50, self._check_cache_batch, "Premiumize"
+        )
+
+    async def _check_cache_batch(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
         if not info_hashes:
             return {}
         url = f"{self._base}/cache/check"

@@ -3,10 +3,49 @@ Abstract interface every debrid provider client must implement.
 
 Adding a new provider = subclass this and implement the four methods.
 """
+import asyncio
+import logging
 from abc import ABC, abstractmethod
 
 from app.models import CacheStatus, ResolveResponse
 from app.season_packs import pick_episode_file
+
+logger = logging.getLogger(__name__)
+
+
+async def check_in_batches(
+    info_hashes: list[str],
+    batch_size: int,
+    check_batch,
+    provider: str,
+) -> dict[str, CacheStatus]:
+    """
+    Run ``check_batch`` on slices of ``info_hashes`` concurrently and merge
+    the results. Providers that put every hash in the URL reject long lists
+    (HTTP 414); a batch that fails marks only its own hashes as unknown.
+    """
+
+    batches = [
+        info_hashes[i:i + batch_size] for i in range(0, len(info_hashes), batch_size)
+    ]
+    results = await asyncio.gather(
+        *(check_batch(batch) for batch in batches), return_exceptions=True
+    )
+
+    combined: dict[str, CacheStatus] = {}
+    for batch, result in zip(batches, results, strict=True):
+        if isinstance(result, BaseException):
+            logger.warning(
+                "%s cache check failed for %d hashes (%s)",
+                provider,
+                len(batch),
+                getattr(getattr(result, "response", None), "status_code", None)
+                or type(result).__name__,
+            )
+            combined.update({h: CacheStatus.UNKNOWN for h in batch})
+        else:
+            combined.update(result)
+    return combined
 
 
 class EpisodeNotInPack(LookupError):

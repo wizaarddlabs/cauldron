@@ -1,3 +1,16 @@
+# Cauldron v0.9.8
+
+## Fixed
+
+- **Some films returned no streams at all (HTTP 502).** Cinemeta, Stremio's
+  metadata service, now redirects some titles to `cinemeta-live.strem.io`,
+  and Cauldron didn't follow the redirect. It does now.
+- **Premiumize and Torrin cache checks failed for popular titles** with
+  "414 URI Too Long", as TorBox's did before v0.9.5, so every stream showed
+  as unknown. They're now checked in batches, and a batch that fails only
+  marks its own torrents as unknown. The warning is now a single short line
+  instead of the whole request URL.
+
 # Cauldron v0.9.7
 
 ## Improved
