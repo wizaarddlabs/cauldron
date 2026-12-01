@@ -152,7 +152,9 @@ answered include results for the requested title. Slower sources (often
 Prowlarr or a rate-limited site) keep running in the background, and the
 complete result set is cached for 30 minutes per title and episode
 (`CACHE_TTL_STREAM_SEARCH`), so the next request for it — from anyone — is
-answered from the cache with everything. If nothing usable has arrived by the
+answered from the cache with everything. A search that found nothing is only
+cached for 5 minutes (`CACHE_TTL_STREAM_SEARCH_EMPTY`), so a new episode
+appears soon after its first release does. If nothing usable has arrived by the
 deadline, Cauldron keeps waiting, up to `SCRAPE_TIMEOUT_SECONDS` per source.
 Debrid cache status is always checked live, and results from a user's own
 Torrin account are never put in the shared cache. The REST `/search` API
