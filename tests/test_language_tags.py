@@ -55,9 +55,15 @@ def test_unknown_matches_untagged_releases():
 
 
 def test_required_english_or_unknown_keeps_untagged_releases():
-    # TechFuz's case: requiring English alone drops untagged (usually English) releases.
-    assert not matches_required_languages("Rare.Movie.2001.720p", ["english"])
+    # TechFuz's case: untagged releases are usually English, so requiring
+    # English keeps them (since v0.9.11), as does adding Unknown.
+    assert matches_required_languages("Rare.Movie.2001.720p", ["english"])
     assert matches_required_languages("Rare.Movie.2001.720p", ["english", "unknown"])
+    assert matches_required_languages("Rare.Movie.2001.720p.ENG", ["english"])
+    assert not matches_required_languages("Rare.Movie.2001.720p.FRENCH", ["english"])
+    # Other required languages still need their tag, or Unknown.
+    assert not matches_required_languages("Rare.Movie.2001.720p", ["french"])
+    assert matches_required_languages("Rare.Movie.2001.720p", ["french", "unknown"])
 
 
 def test_dubbed_and_unknown_can_be_excluded():

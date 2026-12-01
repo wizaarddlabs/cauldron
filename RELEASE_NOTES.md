@@ -9,6 +9,10 @@
 - **The episode filter kept the wrong episodes.** It matched text anywhere in
   the name, so episode 1 also matched S01E10-S01E19, and 1x01 matched 11x01.
   Episode and season numbers now have to match exactly.
+- **Requiring English dropped most English releases.** English releases
+  rarely say "English" in the name, so with English under Required languages
+  only tagged ones were kept, often none. Requiring English now also keeps
+  releases with no language tag. Tagged foreign releases are still dropped.
 
 # Cauldron v0.9.10
 
