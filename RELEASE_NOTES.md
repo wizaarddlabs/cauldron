@@ -1,3 +1,22 @@
+# Cauldron v0.9.9
+
+## Fixed
+
+- **Slow Prowlarr indexers threw away all Prowlarr results.** Some indexers
+  (LimeTorrents, for example) leave the info hash out of search results, so
+  each release's magnet has to be fetched through Prowlarr, about two seconds
+  apart. Ten of those used up the time limit and every Prowlarr result was
+  dropped, including ones that already had a hash. The lookups now stop at the
+  time limit, and everything resolved by then is kept.
+
+## Improved
+
+- **Configs with a missing debrid key now say so.** Configs made by older
+  versions could name a provider (often Premiumize) without an API key, which
+  silently gave P2P streams only. Those users now see a stream at the top
+  saying the key is missing, with a link to the setup page.
+- The home page answers `HEAD` requests, so uptime monitors stop logging 405s.
+
 # Cauldron v0.9.8
 
 ## Fixed
