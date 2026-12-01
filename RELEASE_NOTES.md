@@ -1,3 +1,13 @@
+# Cauldron v0.9.12
+
+## Improved
+
+- **New episodes show up sooner.** A search that found nothing was cached for
+  30 minutes, like any other, so an episode that had just aired kept showing
+  no results for half an hour even after releases appeared. Empty searches are
+  now cached for 5 minutes (`CACHE_TTL_STREAM_SEARCH_EMPTY`); searches with
+  results are still cached for 30.
+
 # Cauldron v0.9.11
 
 ## Fixed
