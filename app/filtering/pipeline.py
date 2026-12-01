@@ -18,6 +18,12 @@ class FilterPipeline:
 
     def __init__(self, cfg: dict | None):
         self.cfg = cfg or {}
+        # Results removed by each filter in the last apply(), e.g.
+        # {"resolution": 12, "language": 3}.
+        self.dropped: dict[str, int] = {}
+
+    def _drop(self, reason: str) -> None:
+        self.dropped[reason] = self.dropped.get(reason, 0) + 1
 
     @staticmethod
     def _resolution_text(torrent: TorrentResult) -> str:
@@ -95,6 +101,7 @@ class FilterPipeline:
             max_size_gb = 0
 
         filtered = []
+        self.dropped = {}
 
         for t in torrents:
 
@@ -108,12 +115,14 @@ class FilterPipeline:
                 resolution_text,
                 res_allowed
             ):
+                self._drop("resolution")
                 continue
 
             # Seeder filter
             if (
                 t.seeders or 0
             ) < min_seeders:
+                self._drop("seeders")
                 continue
 
             # Language filter (general)
@@ -123,6 +132,7 @@ class FilterPipeline:
                 and not excluded_languages
                 and not matches_language(t.title, languages)
             ):
+                self._drop("language")
                 continue
 
             # Required languages filter (must contain at least one)
@@ -130,6 +140,7 @@ class FilterPipeline:
                 t.title,
                 required_languages
             ):
+                self._drop("language")
                 continue
 
             # Excluded languages filter (must not contain any)
@@ -137,6 +148,7 @@ class FilterPipeline:
                 t.title,
                 excluded_languages
             ):
+                self._drop("language")
                 continue
 
             # Codec filter
@@ -144,6 +156,7 @@ class FilterPipeline:
                 t.title,
                 codecs
             ):
+                self._drop("codec")
                 continue
 
             # Size filter
@@ -153,6 +166,7 @@ class FilterPipeline:
                 and t.size_bytes >
                 int(max_size_gb * 1024 * 1024 * 1024)
             ):
+                self._drop("size")
                 continue
 
             filtered.append(t)

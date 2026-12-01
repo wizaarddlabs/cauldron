@@ -1,3 +1,31 @@
+# Cauldron v0.9.10
+
+## Fixed
+
+- **The default filters hid results.** The setup page offers nine
+  resolutions (2160p down to 240p, plus Unknown), but the filter only knew
+  2160p, 1080p and 720p. Releases tagged 480p, 576p or 1440p, SD releases
+  (DVDRip, SDTV, XviD) and releases with no resolution in the name were all
+  dropped, even with every box ticked. Older shows often returned nothing.
+  Every offered resolution is now recognised, SD sources count as 480p, and
+  Unknown keeps names without a resolution tag.
+- **The codec filter dropped untagged releases.** With every codec ticked,
+  a release still needed a codec tag in its name, so `WEB-DL` releases without
+  one, `AVC` releases and XviD releases disappeared. Ticking every codec now
+  filters nothing, releases without a codec tag are always kept, and `AVC`
+  counts as H.264.
+
+## Improved
+
+- **Empty results explain themselves.** When a user's own filters (cached
+  only, resolution, language, codec, size, seeders) hide every result, they
+  see a stream saying how many were hidden and by which filters, with a link
+  to the setup page, instead of an empty list.
+- The log says what each filter removed, e.g.
+  `FILTERED OUT: resolution 20, language 8`.
+- When Torrin reports nothing cached across a large batch, the log shows a
+  sample of its response, to tell a format change from a real miss.
+
 # Cauldron v0.9.9
 
 ## Fixed

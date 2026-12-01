@@ -217,6 +217,18 @@ class TorrinClient(DebridClient):
             sum(status == CacheStatus.UNKNOWN for status in final_result.values()),
         )
 
+        if len(final_result) >= 10 and all(
+            status == CacheStatus.NOT_CACHED for status in final_result.values()
+        ):
+            # Every hash uncached in a large batch: show what Torrin sent, so a
+            # change in its response format can be told from a real miss.
+            sample = (
+                dict(list(data.items())[:2]) if isinstance(data, dict)
+                else data[:2] if isinstance(data, list)
+                else data
+            )
+            logger.info("Torrin reported nothing cached; response sample: %.300s", sample)
+
         return final_result
 
     # ---------------------------------------------------------
