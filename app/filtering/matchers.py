@@ -398,7 +398,7 @@ CODEC_PATTERNS = {
     "h264": [
         r"\bx264\b",
         r"\bh[. ]?264\b",
-        r"\bh264\b",
+        r"\bavc\b",
     ],
 
     "av1": [
@@ -477,30 +477,43 @@ def matches_excluded_languages(
     return not _matches_any(detect_languages(title), excluded)
 
 
+def detect_codecs(title: str) -> set[str]:
+    """Codec keys tagged on a release name."""
+
+    title_lower = str(title or "").lower()
+
+    return {
+        codec
+        for codec, patterns in CODEC_PATTERNS.items()
+        if _match_patterns(title_lower, patterns)
+    }
+
+
 def matches_codec(
     title: str,
     allowed: list[str],
 ) -> bool:
+    """
+    True if the release uses one of the ``allowed`` codecs.
 
-    if not allowed:
+    Names without a codec tag (or with one the filter doesn't list, such as
+    XviD) are kept: there is nothing to filter them on. Ticking every codec
+    filters nothing.
+    """
+
+    wanted = {str(codec).strip().lower() for codec in allowed or []}
+    wanted &= set(CODEC_PATTERNS)
+
+    if not wanted or wanted >= _OFFERED_CODECS:
         return True
 
+    detected = detect_codecs(title) & _OFFERED_CODECS
 
-    title_lower = title.lower()
+    if not detected:
+        return True
 
-
-    for codec in allowed:
-
-        patterns = CODEC_PATTERNS.get(
-            codec.lower()
-        )
+    return bool(detected & wanted)
 
 
-        if patterns and _match_patterns(
-            title_lower,
-            patterns
-        ):
-            return True
-
-
-    return False
+# The codecs the setup page offers; ticking all of them means "any".
+_OFFERED_CODECS = {"hevc", "h264", "av1", "remux"}
