@@ -128,20 +128,19 @@ class DebridClient(ABC):
     async def get_main_playback_link(self, torrent_id: str) -> ResolveResponse:
         """
         Playback link for a movie or single-episode torrent: its largest
-        video file, not whatever file the provider lists first (often a .txt
-        or .nfo). Falls back to the provider's own default when the files
-        can't be listed or none looks like a video.
+        video file, not whatever file the provider lists first (often a .txt,
+        .nfo or .md5). Errors and an empty file list propagate so playback
+        retries once the torrent is listed, as for season packs, instead of
+        falling back to the first file. Uses the provider's default only when
+        no listed file looks like a video.
         """
 
-        try:
-            files = await self.playable_files(torrent_id)
-        except Exception as exc:
-            logger.debug("Couldn't list files for %s, using the default file: %s", torrent_id, exc)
-            files = []
+        files = await self.playable_files(torrent_id)
 
-        index = pick_main_file(files) if files else None
+        if not files:
+            raise RuntimeError("Torrent files not listed yet (still adding?)")
 
-        return await self.get_playback_link(torrent_id, file_index=index)
+        return await self.get_playback_link(torrent_id, file_index=pick_main_file(files))
 
     async def get_episode_playback_link(
         self, torrent_id: str, season: int, episode: int
