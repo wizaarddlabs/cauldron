@@ -1,3 +1,24 @@
+# Cauldron v0.9.13
+
+## Improved
+
+- **AIOStreams users no longer share one rate limit.** AIOStreams calls
+  Cauldron from its own server for all of its users, so they all counted
+  against a single 120-per-minute limit for that server's IP and a busy
+  instance would start getting errors. Addon requests are now limited per
+  user config (120 per minute), with a much higher per-IP ceiling
+  (`RATE_LIMIT_PER_IP_PER_MINUTE`, default 3000) as a backstop. Setup pages
+  are still limited per IP as before.
+- **`RATE_LIMIT_EXEMPT_IPS`** lists IPs or subnets that are never limited,
+  for example an AIOStreams instance you trust.
+
+## Fixed
+
+- **Deleted or mistyped configs showed nothing.** Stream requests for a
+  config that doesn't exist returned a 404, which Stremio and AIOStreams show
+  as an empty list. They now return one stream saying the config no longer
+  exists, linking to the setup page.
+
 # Cauldron v0.9.12
 
 ## Improved
