@@ -1,3 +1,13 @@
+# Cauldron v0.9.16
+
+## Improved
+
+- **The Pirate Bay is paused far less often.** Each search sent apibay up to
+  three queries in a row, and apibay answers the second with "too many
+  requests", which paused TPB for 5 minutes for everyone. TPB now gets one
+  query per search: the episode (`Show S06E10`) for series, the title for
+  movies. Season packs are still found through the other sources.
+
 # Cauldron v0.9.15
 
 ## Fixed
