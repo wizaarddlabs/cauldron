@@ -811,15 +811,21 @@ Refer to `.env.example` for the complete current configuration.
 
 ## Rate limiting
 
-Each client IP gets two limits. Requests over a limit get `429 Too Many
-Requests` with a `Retry-After` header.
+Requests over a limit get `429 Too Many Requests` with a `Retry-After` header.
 
 ```text
-RATE_LIMIT_PER_MINUTE=120        # all requests except /health, /ready, /static
-RATE_LIMIT_GENERATE_PER_HOUR=20  # addon configs created via the setup page
+RATE_LIMIT_PER_MINUTE=120          # per user config for addon requests, per IP for everything else
+RATE_LIMIT_PER_IP_PER_MINUTE=3000  # addon requests per IP, all configs together
+RATE_LIMIT_GENERATE_PER_HOUR=20    # addon configs created via the setup page, per IP
+RATE_LIMIT_EXEMPT_IPS=             # comma-separated IPs/subnets never limited
 ```
 
-Set either to `0` to turn it off. With Redis configured the counters are
+Addon requests (`/{config}/manifest.json`, `/stream`, `/playback`) are counted
+per config rather than per IP, because aggregators such as AIOStreams call
+Cauldron from one server for all their users. Inline configs with no debrid
+key look the same for everyone, so only the per-IP limit applies to them.
+Health checks and static files are never counted. Set a limit to `0` to turn
+it off. With Redis configured the counters are
 shared and survive restarts; otherwise they're kept in memory.
 
 **Behind a reverse proxy** (Nginx Proxy Manager, Caddy, Traefik…) every

@@ -26,7 +26,9 @@ services:
       ZILEAN_URL: ${ZILEAN_URL:-http://zilean:8181}
       TORRIN_API_KEY: ${TORRIN_API_KEY:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+      RATE_LIMIT_PER_IP_PER_MINUTE: ${RATE_LIMIT_PER_IP_PER_MINUTE:-3000}
       RATE_LIMIT_GENERATE_PER_HOUR: ${RATE_LIMIT_GENERATE_PER_HOUR:-20}
+      RATE_LIMIT_EXEMPT_IPS: ${RATE_LIMIT_EXEMPT_IPS:-}
       # Reverse proxy address/subnet whose X-Forwarded-For is trusted, so
       # rate limits apply per real client IP (e.g. 172.18.0.0/16).
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}

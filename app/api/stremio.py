@@ -274,6 +274,12 @@ async def stream(
     type: str,
     id: str,
 ):
+    if load_config(config) is None:
+        # A deleted or mistyped config: a 404 shows nothing at all in
+        # Stremio or AIOStreams, so say what happened instead.
+        logger.warning("Configuration not found: %s...", config[:6])
+        return {"streams": [_config_not_found_notice()]}
+
     result = await _stream(request, config, type, id)
 
     notice = _missing_key_notice(config)
@@ -281,6 +287,18 @@ async def stream(
         result["streams"] = [notice, *result.get("streams", [])]
 
     return result
+
+
+def _config_not_found_notice() -> dict:
+    return {
+        "name": "🧙 Cauldron",
+        "title": (
+            "⚠️ This Cauldron config no longer exists\n"
+            "Open the setup page, set Cauldron up again and install the "
+            "new addon URL."
+        ),
+        "externalUrl": f"{get_settings().addon_url.rstrip('/')}/configure",
+    }
 
 
 def _missing_key_notice(config: str) -> dict | None:

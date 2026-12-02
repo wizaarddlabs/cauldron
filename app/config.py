@@ -80,11 +80,15 @@ class Settings(BaseSettings):
     # path, or one ending in /manifest.json, also works.
     comet_url: str = "https://comet.forthewizards.uk"
     mediafusion_url: str = "https://mediafusion.forthewizards.uk"
-    # Per-IP rate limits (0 turns one off). Behind a reverse proxy, set
-    # FORWARDED_ALLOW_IPS (read by Uvicorn) to the proxy's address or subnet
-    # so the real client IP is used.
-    rate_limit_per_minute: int = 120
+    # Rate limits (0 turns one off); see app/rate_limit.py. Behind a reverse
+    # proxy, set FORWARDED_ALLOW_IPS (read by Uvicorn) to the proxy's address
+    # or subnet so the real client IP is used.
+    rate_limit_per_minute: int = 120          # per user config (addon requests) / per IP (other pages)
+    rate_limit_per_ip_per_minute: int = 3000  # addon requests per IP, all configs together
     rate_limit_generate_per_hour: int = 20
+    # Comma-separated IPs or CIDR subnets never rate limited, e.g. a busy
+    # AIOStreams instance.
+    rate_limit_exempt_ips: str = ""
 
     # Prowlarr (optional): searches every indexer enabled there, e.g. EXT /
     # ext.to via Prowlarr's FlareSolverr proxy. Disabled unless URL and key
