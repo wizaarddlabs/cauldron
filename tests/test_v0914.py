@@ -76,3 +76,13 @@ def test_title_missing_from_cinemeta_returns_no_streams(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["streams"] == []
+
+
+def test_tpb_sends_one_query_per_search():
+    from app.scrapers.public.tpb import _tpb_queries
+
+    assert _tpb_queries(["The Resident", "The Resident S06E10", "The Resident Season 6 Episode 10"]) == [
+        "The Resident S06E10"
+    ]
+    assert _tpb_queries(["Hexed"]) == ["Hexed"]
+    assert _tpb_queries([]) == []

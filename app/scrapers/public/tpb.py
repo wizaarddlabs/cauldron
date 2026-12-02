@@ -1,6 +1,7 @@
 """The Pirate Bay, via the apibay.org API."""
 
 import logging
+import re
 from urllib.parse import quote
 
 from app.config import get_settings
@@ -11,6 +12,17 @@ from app.scrapers.public.common import extract_quality
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
+
+
+def _tpb_queries(queries: list[str]) -> list[str]:
+    """The single query to send apibay: SxxEyy for an episode, else the title."""
+
+    if not queries:
+        return []
+    for query in queries[1:]:
+        if re.search(r"\bS\d{2}E\d{2}\b", query):
+            return [query]
+    return queries[:1]
 
 
 class PirateBayMixin:
@@ -32,7 +44,10 @@ class PirateBayMixin:
                 timeout=self.timeout
             ) as client:
 
-                for query in queries[:3]:
+                # apibay answers a second request within about a second with
+                # 429, which pauses TPB for every search, so send one: the
+                # most specific query (the episode's, for series).
+                for query in _tpb_queries(queries):
 
                     try:
                         url = (
