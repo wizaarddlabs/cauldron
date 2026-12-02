@@ -1159,7 +1159,7 @@ async def _playback(
                         torrent_id, *pack_episode
                     )
                     if pack_episode
-                    else await debrid_client.get_playback_link(
+                    else await debrid_client.get_main_playback_link(
                         torrent_id
                     )
                 )

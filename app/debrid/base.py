@@ -8,7 +8,7 @@ import logging
 from abc import ABC, abstractmethod
 
 from app.models import CacheStatus, ResolveResponse
-from app.season_packs import pick_episode_file
+from app.season_packs import pick_episode_file, pick_main_file
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +124,24 @@ class DebridClient(ABC):
         """
 
         return [file_entry(f) for f in await self.list_files(torrent_id) if isinstance(f, dict)]
+
+    async def get_main_playback_link(self, torrent_id: str) -> ResolveResponse:
+        """
+        Playback link for a movie or single-episode torrent: its largest
+        video file, not whatever file the provider lists first (often a .txt
+        or .nfo). Falls back to the provider's own default when the files
+        can't be listed or none looks like a video.
+        """
+
+        try:
+            files = await self.playable_files(torrent_id)
+        except Exception as exc:
+            logger.debug("Couldn't list files for %s, using the default file: %s", torrent_id, exc)
+            files = []
+
+        index = pick_main_file(files) if files else None
+
+        return await self.get_playback_link(torrent_id, file_index=index)
 
     async def get_episode_playback_link(
         self, torrent_id: str, season: int, episode: int
