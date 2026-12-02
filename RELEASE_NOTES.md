@@ -1,3 +1,15 @@
+# Cauldron v0.9.15
+
+## Fixed
+
+- **Movies could still play a non-video file on TorBox.** TorBox briefly
+  answers "not found" for a torrent it has just added. v0.9.14 then fell back
+  to the first file listed, which can be a `.md5` or `.nfo`. Playback now
+  waits and retries until the files are listed, then plays the largest video.
+- **Titles Cinemeta doesn't know yet returned an error.** New or obscure
+  titles with no name in Cinemeta made stream requests fail with a 404. They
+  now return an empty list.
+
 # Cauldron v0.9.14
 
 ## Fixed

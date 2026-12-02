@@ -37,7 +37,10 @@ async def test_main_playback_link_passes_the_video_index():
     assert calls == [1]
 
 
-async def test_main_playback_link_falls_back_when_files_cant_be_listed():
+async def test_main_playback_link_retries_when_files_cant_be_listed_yet():
+    # TorBox answers 404 for a torrent it just created: the playback loop
+    # must retry rather than fall back to the first file (a .md5).
+    import pytest
     class Fake(DebridClient):
         async def check_cache(self, hashes): ...
         async def add_magnet(self, magnet): ...
@@ -49,4 +52,27 @@ async def test_main_playback_link_falls_back_when_files_cant_be_listed():
         async def get_playback_link(self, torrent_id, file_index=None):
             return file_index
 
-    assert await Fake.__new__(Fake).get_main_playback_link("t") is None
+    with pytest.raises(RuntimeError):
+        await Fake.__new__(Fake).get_main_playback_link("t")
+
+
+def test_title_missing_from_cinemeta_returns_no_streams(monkeypatch):
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+
+    from app import rate_limit
+    from app.api import stremio
+    from app.main import app
+
+    async def no_title(type_, id_):
+        raise HTTPException(status_code=404, detail="Could not resolve title")
+
+    monkeypatch.setattr(stremio, "load_config", lambda config: {"provider": "p2p"})
+    monkeypatch.setattr(stremio, "resolve_media", no_title)
+    monkeypatch.setattr(rate_limit.get_settings(), "rate_limit_per_minute", 0)
+    monkeypatch.setattr(rate_limit.get_settings(), "rate_limit_per_ip_per_minute", 0)
+
+    response = TestClient(app).get(f"/{'f' * 32}/stream/series/tt26255050:1:1.json")
+
+    assert response.status_code == 200
+    assert response.json()["streams"] == []

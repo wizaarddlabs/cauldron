@@ -392,10 +392,18 @@ async def _stream(
     # MEDIA
     # -----------------------------------------------------
 
-    media = await resolve_media(
-        type,
-        id,
-    )
+    try:
+        media = await resolve_media(
+            type,
+            id,
+        )
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        # Cinemeta has no title yet (new or obscure titles): nothing to
+        # search for, so answer with no streams instead of a 404.
+        logger.warning("No Cinemeta title for %s %s; returning no streams", type, id)
+        return {"streams": []}
 
     logger.info(
         "SEARCHING: %s (%s) S%sE%s",
