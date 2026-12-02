@@ -188,3 +188,27 @@ def pick_episode_file(
             return max(matches)[1]
 
     return None
+
+
+def pick_main_file(files: list[tuple[str, int | None]]) -> int | None:
+    """
+    Index (into ``files``) of a torrent's main video: the largest video
+    file that isn't a sample or extra. Torrents often carry .txt, .nfo or
+    image files listed before the film, so the first file can't be assumed.
+    None when no file looks like a video.
+    """
+
+    best: tuple[int, int] | None = None
+
+    for index, (name, size) in enumerate(files):
+        path = str(name or "").replace("\\", "/")
+        if PurePosixPath(path.lower()).suffix not in _VIDEO_EXTENSIONS:
+            continue
+        if _SAMPLE.search(PurePosixPath(path).name):
+            continue
+
+        candidate = (size or 0, -index)
+        if best is None or candidate > best:
+            best = candidate
+
+    return None if best is None else -best[1]

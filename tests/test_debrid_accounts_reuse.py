@@ -263,7 +263,7 @@ def test_playback_reuses_existing_torrent(monkeypatch, existing, added, info_has
             adds.append("magnet")
             return "NEW"
 
-        async def get_playback_link(self, torrent_id, file_index=None):
+        async def get_main_playback_link(self, torrent_id):
             played.append(torrent_id)
             return ResolveResponse(playback_url="https://cdn/x.mkv", provider=DebridProvider.REAL_DEBRID)
 

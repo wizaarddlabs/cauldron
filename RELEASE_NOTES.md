@@ -1,3 +1,14 @@
+# Cauldron v0.9.14
+
+## Fixed
+
+- **Some movies played a text file instead of the film.** For movies and
+  single-episode torrents, playback used the first file the debrid service
+  listed, which in many releases is a `.txt`, `.nfo` or image (for example
+  `PSArips.com.txt`), so the stream failed to play. Playback now picks the
+  largest video file, skipping samples and extras, on every provider. Season
+  packs already picked the right episode file and are unchanged.
+
 # Cauldron v0.9.13
 
 ## Improved
