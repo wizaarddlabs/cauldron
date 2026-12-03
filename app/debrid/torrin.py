@@ -407,8 +407,11 @@ class TorrinClient(DebridClient):
                 f"progress: {info.get('progress', '?')})"
             )
         # links[] (what file_index counts) holds one entry per selected file.
-        if any("selected" in f for f in files):
-            files = [f for f in files if f.get("selected")]
+        # Torrin lists files without marking any selected, so only narrow the
+        # list when some file is marked.
+        selected = [f for f in files if f.get("selected")]
+        if selected:
+            files = selected
         return [file_entry(f) for f in files]
 
     async def get_playback_link(

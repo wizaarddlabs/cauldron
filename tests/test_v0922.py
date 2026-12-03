@@ -112,3 +112,20 @@ async def test_torrin_unlisted_files_report_status(monkeypatch):
 
     with pytest.raises(RuntimeError, match="Torrin status: magnet_conversion"):
         await torrin.TorrinClient("k").playable_files("t1")
+
+
+async def test_torrin_files_with_none_selected_are_all_playable(monkeypatch):
+    from app.debrid import torrin
+
+    info = {
+        "status": "downloaded",
+        "files": [
+            {"id": 1, "path": "/Movie.2026.1080p.mkv", "bytes": 900, "selected": 0},
+            {"id": 2, "path": "/Movie.2026.nfo", "bytes": 1, "selected": 0},
+        ],
+    }
+    monkeypatch.setattr(torrin, "http_session", _TorrinFake(info=info))
+
+    files = await torrin.TorrinClient("k").playable_files("t1")
+
+    assert [name for name, _ in files] == ["/Movie.2026.1080p.mkv", "/Movie.2026.nfo"]
