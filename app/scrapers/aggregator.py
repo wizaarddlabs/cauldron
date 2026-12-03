@@ -119,6 +119,45 @@ async def _safe_torrin_account_search(api_key: str) -> list[TorrentResult]:
 # garbage-collected before they finish).
 _background: set[asyncio.Task] = set()
 
+# Searches currently running, by request. A second identical request that
+# arrives while the first is still running joins the same source tasks
+# instead of querying every site again.
+_inflight: dict[tuple, list[tuple[str, asyncio.Task]]] = {}
+
+
+def _shared_jobs(
+    query: str,
+    imdb_id: str | None,
+    season: str | None,
+    episode: str | None,
+    media_type: str | None,
+) -> tuple[list[tuple[str, asyncio.Task]], bool]:
+    """
+    Return the source tasks for this search and whether this call started
+    them. Identical searches running at the same time share one set.
+    """
+
+    flight_key = (query, imdb_id, media_type, season, episode)
+    jobs = _inflight.get(flight_key)
+    if jobs is not None:
+        logger.info("Joining identical search already in progress")
+        return jobs, False
+
+    jobs = _source_jobs(query, imdb_id, season, episode, media_type)
+    _inflight[flight_key] = jobs
+
+    def release(_):
+        if _inflight.get(flight_key) is jobs:
+            del _inflight[flight_key]
+
+    waiter = asyncio.ensure_future(
+        asyncio.gather(*(task for _, task in jobs), return_exceptions=True)
+    )
+    _background.add(waiter)
+    waiter.add_done_callback(_background.discard)
+    waiter.add_done_callback(release)
+    return jobs, True
+
 
 def _source_jobs(
     query: str,
@@ -396,7 +435,7 @@ async def search_all(
     if shared is not None:
         logger.info("SEARCH CACHE HIT: %d results", len(shared))
     else:
-        jobs = _source_jobs(query, imdb_id, season, episode, media_type)
+        jobs, started = _shared_jobs(query, imdb_id, season, episode, media_type)
 
         if fast:
             done_lists, pending = await _wait_soft(
@@ -410,8 +449,11 @@ async def search_all(
                     len(shared),
                     ", ".join(sorted(name for name, _ in pending)),
                 )
-                _complete_in_background(key, done_lists, pending, finish)
-            elif key:
+                # Only the search that started the sources caches the
+                # complete set; a joined search would just repeat it.
+                if started:
+                    _complete_in_background(key, done_lists, pending, finish)
+            elif key and started:
                 await _store_results(key, shared)
         else:
             shared = finish(list(await asyncio.gather(*(job for _, job in jobs))))

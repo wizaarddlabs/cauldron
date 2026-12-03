@@ -1,3 +1,13 @@
+# Cauldron v0.9.19
+
+## Improved
+
+- **Identical searches share one lookup.** When the same title was requested
+  twice at once (a page reopened, or two people opening it), each request
+  queried every source separately, doubling the load on slow indexers such as
+  Prowlarr and on rate-limited public sites. A request now joins an identical
+  search that is already running and uses its results.
+
 # Cauldron v0.9.18
 
 ## Fixed
