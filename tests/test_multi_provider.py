@@ -267,7 +267,7 @@ def test_legacy_playback_url_uses_first_provider(monkeypatch, playback_client):
         async def add_magnet(self, magnet):
             return "t1"
 
-        async def get_main_playback_link(self, torrent_id):
+        async def get_main_playback_link(self, torrent_id, year=None):
             return type("R", (), {"playback_url": "https://cdn.example/f.mkv", "file_name": "f"})()
 
     def factory(provider, key):

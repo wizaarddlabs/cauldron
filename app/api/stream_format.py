@@ -46,6 +46,7 @@ def build_stream(
     provider: str | None = None,
     provider_label: str | None = None,
     episode: tuple[int, int] | None = None,
+    movie_year: int | None = None,
 ) -> dict | None:
     """
     Build one Stremio stream entry, or ``None`` if the torrent is unusable.
@@ -61,6 +62,9 @@ def build_stream(
     ``episode`` (season, episode) marks a season pack: playback then picks
     that episode's file from the pack. Packs need a debrid provider for
     that, so P2P gets no stream for them.
+
+    ``movie_year`` marks a multi-film collection: playback then plays the
+    film from that year rather than the collection's largest file.
     """
 
     if episode is not None and not has_debrid:
@@ -248,6 +252,8 @@ def build_stream(
 
         if episode is not None:
             stream_url += f"?season={episode[0]}&episode={episode[1]}"
+        elif movie_year is not None:
+            stream_url += f"?year={movie_year}"
 
         stream_data = {
             "name": stream_name,
