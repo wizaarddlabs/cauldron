@@ -52,7 +52,30 @@ async def test_torrin_cache_status_parses_availability(monkeypatch):
 
     assert result == {
         "a" * 40: CacheStatus.CACHED,
-        "b" * 40: CacheStatus.NOT_CACHED,
+        "b" * 40: CacheStatus.UNKNOWN,
+    }
+
+
+@pytest.mark.asyncio
+async def test_torrin_empty_answer_is_unknown_unless_in_library(monkeypatch):
+    class EmptyAvailability(FakeAsyncClient):
+        async def get(self, url, headers=None):
+            if url.endswith("/torrents"):
+                return await super().get(url, headers)
+            hashes = url.split("/instantAvailability/", 1)[1].split("/")
+            return httpx.Response(
+                200,
+                json={h: {} for h in hashes},
+                request=httpx.Request("GET", url),
+            )
+
+    monkeypatch.setattr(torrin, "http_session", EmptyAvailability)
+
+    result = await TorrinClient("key").check_cache(["a" * 40, "c" * 40])
+
+    assert result == {
+        "a" * 40: CacheStatus.CACHED,
+        "c" * 40: CacheStatus.UNKNOWN,
     }
 
 
