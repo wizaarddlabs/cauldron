@@ -30,7 +30,7 @@ from app.filtering.episodes import title_matches_episode
 from app.logging_utils import mask_config_id, redact_value
 from app.models import CacheStatus, DebridProvider
 from app.scrapers.aggregator import search_all
-from app.season_packs import is_season_pack, pack_covers_season
+from app.season_packs import is_movie_collection, is_season_pack, pack_covers_season
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -507,6 +507,12 @@ async def _stream(
             "streams": []
         }
 
+    # A film's year picks its file out of a collection (a trilogy) at playback.
+    try:
+        movie_year = int(media.get("year")) if media["type"] == "movie" else None
+    except (TypeError, ValueError):
+        movie_year = None
+
     # Narrow series results before asking the debrid provider about cache
     # availability. This avoids sending hashes for unrelated episodes.
     if (
@@ -797,6 +803,13 @@ async def _stream(
                         and is_season_pack(getattr(torrent, "title", ""))
                         else None
                     ),
+                    # Collections (trilogies, box sets) play this film's file.
+                    movie_year=(
+                        movie_year
+                        if movie_year is not None
+                        and is_movie_collection(getattr(torrent, "title", ""))
+                        else None
+                    ),
                 )
             except Exception:
                 logger.exception("Failed converting torrent to stream")
@@ -859,6 +872,21 @@ async def playback(
     """
 
     return await _playback(request, config, info_hash)
+
+
+def _requested_year(request: Request) -> int | None:
+    """The film's year from a collection's playback URL, if given."""
+
+    value = request.query_params.get("year")
+    if value is None:
+        return None
+    try:
+        year = int(value)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid year") from None
+    if not 1800 <= year <= 2200:
+        raise HTTPException(status_code=400, detail="Invalid year")
+    return year
 
 
 def _requested_episode(request: Request) -> tuple[int, int] | None:
@@ -958,6 +986,8 @@ async def _playback(
 
     # Season packs: which episode's file to play (set by build_stream).
     pack_episode = _requested_episode(request)
+    # Movie collections: which film's file to play (set by build_stream).
+    movie_year = None if pack_episode else _requested_year(request)
 
     # -----------------------------------------------------
     # HEAD REQUEST
@@ -990,6 +1020,7 @@ async def _playback(
         f"{provider_str}:"
         f"{info_hash}"
         + (f":s{pack_episode[0]}e{pack_episode[1]}" if pack_episode else "")
+        + (f":y{movie_year}" if movie_year else "")
     )
 
     # -----------------------------------------------------
@@ -1168,7 +1199,7 @@ async def _playback(
                     )
                     if pack_episode
                     else await debrid_client.get_main_playback_link(
-                        torrent_id
+                        torrent_id, year=movie_year
                     )
                 )
 

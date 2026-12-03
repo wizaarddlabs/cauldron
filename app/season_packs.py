@@ -190,25 +190,49 @@ def pick_episode_file(
     return None
 
 
-def pick_main_file(files: list[tuple[str, int | None]]) -> int | None:
+_COLLECTION = re.compile(
+    r"(?<![a-z])(?:trilogy|duology|tetralogy|quadrilogy|pentalogy|hexalogy|"
+    r"collection|anthology|saga|franchise|box[ ._-]?set|complete[ ._-]?series)(?![a-z])",
+    re.IGNORECASE,
+)
+_YEAR = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
+
+
+def is_movie_collection(title: str | None) -> bool:
+    """True for a torrent that bundles several films (a trilogy, a box set)."""
+
+    title = str(title or "")
+    return bool(_COLLECTION.search(title)) or len(set(_YEAR.findall(title))) >= 2
+
+
+def pick_main_file(
+    files: list[tuple[str, int | None]],
+    year: int | None = None,
+) -> int | None:
     """
     Index (into ``files``) of a torrent's main video: the largest video
     file that isn't a sample or extra. Torrents often carry .txt, .nfo or
     image files listed before the film, so the first file can't be assumed.
+
+    ``year`` picks one film out of a collection: videos whose file name
+    carries that year win over larger ones that don't (a trilogy's sequel).
     None when no file looks like a video.
     """
 
-    best: tuple[int, int] | None = None
+    best: tuple[int, int, int] | None = None
+    wanted = str(year) if year else None
 
     for index, (name, size) in enumerate(files):
         path = str(name or "").replace("\\", "/")
         if PurePosixPath(path.lower()).suffix not in _VIDEO_EXTENSIONS:
             continue
-        if _SAMPLE.search(PurePosixPath(path).name):
+        basename = PurePosixPath(path).name
+        if _SAMPLE.search(basename):
             continue
 
-        candidate = (size or 0, -index)
+        year_match = 1 if wanted and wanted in _YEAR.findall(basename) else 0
+        candidate = (year_match, size or 0, -index)
         if best is None or candidate > best:
             best = candidate
 
-    return None if best is None else -best[1]
+    return None if best is None else -best[2]

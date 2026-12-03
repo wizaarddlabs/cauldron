@@ -1,3 +1,13 @@
+# Cauldron v0.9.18
+
+## Fixed
+
+- **Movie collections played the wrong film.** Picking "The Matrix" from a
+  trilogy pack played *The Matrix Reloaded*, the pack's largest file.
+  Collections (trilogies, box sets, packs naming several years) now play the
+  file carrying the requested film's year, and fall back to the largest video
+  when no file name has a year.
+
 # Cauldron v0.9.17
 
 ## Improved

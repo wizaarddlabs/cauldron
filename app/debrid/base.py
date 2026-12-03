@@ -125,7 +125,9 @@ class DebridClient(ABC):
 
         return [file_entry(f) for f in await self.list_files(torrent_id) if isinstance(f, dict)]
 
-    async def get_main_playback_link(self, torrent_id: str) -> ResolveResponse:
+    async def get_main_playback_link(
+        self, torrent_id: str, year: int | None = None
+    ) -> ResolveResponse:
         """
         Playback link for a movie or single-episode torrent: its largest
         video file, not whatever file the provider lists first (often a .txt,
@@ -140,7 +142,7 @@ class DebridClient(ABC):
         if not files:
             raise RuntimeError("Torrent files not listed yet (still adding?)")
 
-        return await self.get_playback_link(torrent_id, file_index=pick_main_file(files))
+        return await self.get_playback_link(torrent_id, file_index=pick_main_file(files, year=year))
 
     async def get_episode_playback_link(
         self, torrent_id: str, season: int, episode: int
