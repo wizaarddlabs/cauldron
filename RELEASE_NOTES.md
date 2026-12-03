@@ -1,3 +1,13 @@
+# Cauldron v0.9.24
+
+## Fixed
+
+- **Torrin playback still never started.** Torrin lists a torrent's files
+  without marking any of them as selected, even after all files are chosen.
+  Cauldron only kept files marked selected, so it saw an empty list and
+  waited until playback timed out. When no file is marked, every listed file
+  is now playable.
+
 # Cauldron v0.9.23
 
 ## Fixed
