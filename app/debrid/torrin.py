@@ -44,16 +44,47 @@ class TorrinClient(DebridClient):
     # ---------------------------------------------------------
     # CACHE CHECK
     # ---------------------------------------------------------
-    # Torrin's Real-Debrid-compatible endpoint returns one object per hash:
-    #   { "<hash>": { "rd": [{...}] } }
-    # A non-empty rd array means the hash is cached.
+    # Torrin's native batch check, POST /api/availability {"hashes": [...]}.
+    # The parser below accepts the shapes Torrin has used: a map of hash to
+    # status, or a list of {hash, cached/available/status} items. An answer
+    # that says nothing about a hash leaves it unknown, and torrents already
+    # downloaded in the user's account are always marked cached.
 
     async def check_cache(self, info_hashes: list[str]) -> dict[str, CacheStatus]:
         if not info_hashes:
             return {}
-        return await check_in_batches(
+        result = await check_in_batches(
             info_hashes, 100, self._check_cache_batch, "Torrin"
         )
+
+        try:
+            ready = await self._ready_hashes()
+        except Exception as exc:
+            logger.warning("Torrin library lookup failed: %s", type(exc).__name__)
+            ready = set()
+
+        for info_hash in result:
+            if info_hash.lower() in ready:
+                result[info_hash] = CacheStatus.CACHED
+        return result
+
+    async def _ready_hashes(self) -> set[str]:
+        """Hashes of torrents already downloaded in the user's Torrin account."""
+
+        async with http_session(timeout=self._timeout) as client:
+            response = await client.get(
+                f"{self._base}/rest/1.0/torrents", headers=self._headers
+            )
+            response.raise_for_status()
+            data = response.json()
+
+        if not isinstance(data, list):
+            return set()
+        return {
+            str(t.get("hash") or "").strip().lower()
+            for t in data
+            if isinstance(t, dict) and t.get("status") in {"downloaded", "seeding"}
+        }
 
     async def _check_cache_batch(
         self,
@@ -72,18 +103,14 @@ class TorrinClient(DebridClient):
         if not normalized_hashes:
             return {}
 
-        url = (
-            f"{self._base}/rest/1.0/torrents/instantAvailability/"
-            f"{'/'.join(normalized_hashes)}"
-        )
-
         async with http_session(
             timeout=self._timeout
         ) as client:
 
-            response = await client.get(
-                url,
+            response = await client.post(
+                f"{self._base}/api/availability",
                 headers=self._headers,
+                json={"hashes": normalized_hashes},
             )
 
             response.raise_for_status()
@@ -105,9 +132,10 @@ class TorrinClient(DebridClient):
                     else CacheStatus.NOT_CACHED
                 )
 
-            # Torrin's RD-compatible endpoint returns {} for a cache miss.
+            # {} carries no answer (Torrin's old RD-style endpoint sent it
+            # for every hash, cached or not).
             if isinstance(value, dict) and not value:
-                return CacheStatus.NOT_CACHED
+                return CacheStatus.UNKNOWN
 
             if isinstance(value, bool):
                 return CacheStatus.CACHED if value else CacheStatus.NOT_CACHED
@@ -116,7 +144,9 @@ class TorrinClient(DebridClient):
                 v = value.lower()
                 if v == "cached":
                     return CacheStatus.CACHED
-                if v in ("acceleratable", "unknown"):
+                if v == "unknown":
+                    return CacheStatus.UNKNOWN
+                if v in ("acceleratable", "uncached", "not_cached", "missing"):
                     return CacheStatus.NOT_CACHED
                 return None
 
@@ -160,6 +190,12 @@ class TorrinClient(DebridClient):
                     nested = wrapped.get("items")
                     if isinstance(nested, list):
                         entries.extend(nested)
+                    for key, value in wrapped.items():
+                        key_lower = str(key).lower()
+                        if key_lower in normalized_hashes:
+                            status = _status_from_value(value)
+                            if status is not None:
+                                result[key_lower] = status
 
             for entry in entries:
                 if not isinstance(entry, dict):
@@ -202,6 +238,13 @@ class TorrinClient(DebridClient):
                 if status is not None:
                     result[hash_value] = status
 
+        if not result:
+            logger.info(
+                "Torrin availability answer named none of %d hashes; sample: %.300s",
+                len(normalized_hashes),
+                data,
+            )
+
         final_result = {
             info_hash: result.get(
                 info_hash,
@@ -216,18 +259,6 @@ class TorrinClient(DebridClient):
             sum(status == CacheStatus.NOT_CACHED for status in final_result.values()),
             sum(status == CacheStatus.UNKNOWN for status in final_result.values()),
         )
-
-        if len(final_result) >= 10 and all(
-            status == CacheStatus.NOT_CACHED for status in final_result.values()
-        ):
-            # Every hash uncached in a large batch: show what Torrin sent, so a
-            # change in its response format can be told from a real miss.
-            sample = (
-                dict(list(data.items())[:2]) if isinstance(data, dict)
-                else data[:2] if isinstance(data, list)
-                else data
-            )
-            logger.info("Torrin reported nothing cached; response sample: %.300s", sample)
 
         return final_result
 
