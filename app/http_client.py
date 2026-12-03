@@ -94,6 +94,10 @@ class HttpSession:
                 raise source_health.SourceCoolingDown(
                     f"{self._source} is cooling down after refusing requests"
                 )
+            if not source_health.reserve(self._source):
+                raise source_health.SourceCoolingDown(
+                    f"{self._source} was queried moments ago; skipping"
+                )
 
         response = await get_http_client().request(method, url, **kwargs)
 

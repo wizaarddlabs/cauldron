@@ -200,7 +200,7 @@ class PublicScraper(
 
         queries = [query]
 
-        if media_type == "series" and season and episode:
+        if media_type == "series" and season is not None and episode is not None:
             try:
                 s = int(season)
                 e = int(episode)
