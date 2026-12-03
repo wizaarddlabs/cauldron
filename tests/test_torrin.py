@@ -32,46 +32,56 @@ class FakeAsyncClient:
                 request=httpx.Request("GET", url),
             )
 
-        hashes = url.split("/instantAvailability/", 1)[1].split("/")
+        raise AssertionError(f"unexpected GET {url}")
+
+    async def post(self, url, headers=None, json=None):
+        assert url.endswith("/api/availability")
+        hashes = json["hashes"]
         return httpx.Response(
             200,
-            json={
-                hashes[0]: {"rd": [{"1": {}}]},
-                hashes[1]: {},
-            },
-            request=httpx.Request("GET", url),
+            json=self.answer(hashes),
+            request=httpx.Request("POST", url),
         )
+
+    @staticmethod
+    def answer(hashes):
+        return {
+            "data": [
+                {"hash": hashes[0], "cached": True},
+                {"hash": hashes[1], "cached": False},
+            ]
+        }
 
 
 @pytest.mark.asyncio
 async def test_torrin_cache_status_parses_availability(monkeypatch):
     monkeypatch.setattr(torrin, "http_session", FakeAsyncClient)
 
-    hashes = ["A" * 40, "b" * 40]
-    result = await TorrinClient("key").check_cache(hashes)
+    result = await TorrinClient("key").check_cache(["c" * 40, "b" * 40])
 
     assert result == {
-        "a" * 40: CacheStatus.CACHED,
-        "b" * 40: CacheStatus.UNKNOWN,
+        "c" * 40: CacheStatus.CACHED,
+        "b" * 40: CacheStatus.NOT_CACHED,
     }
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda hashes: {h: {} for h in hashes},
+        lambda hashes: {"data": {h: "unknown" for h in hashes}},
+        lambda hashes: {"error": "nope"},
+    ],
+)
 @pytest.mark.asyncio
-async def test_torrin_empty_answer_is_unknown_unless_in_library(monkeypatch):
-    class EmptyAvailability(FakeAsyncClient):
-        async def get(self, url, headers=None):
-            if url.endswith("/torrents"):
-                return await super().get(url, headers)
-            hashes = url.split("/instantAvailability/", 1)[1].split("/")
-            return httpx.Response(
-                200,
-                json={h: {} for h in hashes},
-                request=httpx.Request("GET", url),
-            )
+async def test_torrin_unclear_answer_is_unknown_unless_in_library(monkeypatch, answer):
+    class Unclear(FakeAsyncClient):
+        pass
 
-    monkeypatch.setattr(torrin, "http_session", EmptyAvailability)
+    Unclear.answer = staticmethod(answer)
+    monkeypatch.setattr(torrin, "http_session", Unclear)
 
-    result = await TorrinClient("key").check_cache(["a" * 40, "c" * 40])
+    result = await TorrinClient("key").check_cache(["A" * 40, "c" * 40])
 
     assert result == {
         "a" * 40: CacheStatus.CACHED,

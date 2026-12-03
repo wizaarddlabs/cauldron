@@ -1,3 +1,5 @@
+import json
+
 """Cinemeta redirects; batched Premiumize / Torrin cache checks."""
 
 import httpx
@@ -63,8 +65,10 @@ async def test_torrin_checks_in_batches(fake):
     lengths = []
 
     def handler(request):
-        batch = request.url.path.rsplit("instantAvailability/", 1)[1].split("/")
-        lengths.append(len(batch))
+        if request.url.path.endswith("/rest/1.0/torrents"):
+            return httpx.Response(200, json=[])
+        assert request.url.path.endswith("/api/availability")
+        lengths.append(len(json.loads(request.content)["hashes"]))
         return httpx.Response(200, json={})
 
     fake(handler)
