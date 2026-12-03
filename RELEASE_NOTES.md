@@ -1,3 +1,27 @@
+# Cauldron v0.9.22
+
+## Fixed
+
+- **Torrin showed nothing as cached.** Cauldron checked Torrin through its
+  Real-Debrid-compatible availability endpoint, which now answers with an
+  empty object for every torrent. That read as "not cached", so anyone using
+  Torrin with "cached only" switched on got no streams at all. Cauldron now
+  uses Torrin's own batch check, `POST /api/availability`. An answer that says
+  nothing about a torrent leaves it marked unknown instead of uncached, and
+  torrents already downloaded in the user's Torrin account always show as
+  cached.
+
+## Improved
+
+- **No searches for episodes that don't exist.** Some clients step through
+  episode numbers far past the end of a season (S3E229, S3E230, ...), and each
+  request ran a full search against every source, including slow live
+  scrapers and Prowlarr. Cauldron now checks the episode against Cinemeta's
+  episode list and answers with no streams straight away when it is well past
+  the last listed episode. A margin of a few episodes, and the next season
+  not yet being listed, still search normally, so a brand-new episode is
+  never blocked while Cinemeta catches up.
+
 # Cauldron v0.9.21
 
 ## Fixed

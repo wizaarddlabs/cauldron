@@ -405,6 +405,17 @@ async def _stream(
         logger.warning("No Cinemeta title for %s %s; returning no streams", type, id)
         return {"streams": []}
 
+    if not media.get("exists", True):
+        # Clients that step through episode numbers ask for episodes far past
+        # the end of a season; searching for them only loads every source.
+        logger.info(
+            "No such episode: %s S%sE%s is past the end of what Cinemeta lists",
+            media["title"],
+            media["season"],
+            media["episode"],
+        )
+        return {"streams": []}
+
     logger.info(
         "SEARCHING: %s (%s) S%sE%s",
         media["title"],

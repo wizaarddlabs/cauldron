@@ -12,6 +12,48 @@ CINEMETA_URL = (
     "https://v3-cinemeta.strem.io/meta/{type}/{id}.json"
 )
 
+# Cinemeta can lag a day or two behind a new episode, so an episode is only
+# treated as nonexistent when it is this far past the last one listed.
+EPISODE_MARGIN = 3
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def episode_exists(videos, season, episode) -> bool:
+    """
+    False only when Cinemeta's episode list shows the episode cannot exist:
+    well past the last listed episode of its season, in a season well past
+    the last listed one, or in the next, unlisted season but far longer than
+    any season the show has had. Anything Cinemeta does not cover counts as
+    existing, so missing or partial data never blocks a search.
+    """
+
+    if not season or episode is None or not isinstance(videos, list):
+        return True
+
+    seasons: dict[int, int] = {}
+    for video in videos:
+        if not isinstance(video, dict):
+            continue
+        number = _int(video.get("season"))
+        ep = _int(video.get("episode", video.get("number")))
+        if number is None or ep is None:
+            continue
+        seasons[number] = max(seasons.get(number, 0), ep)
+
+    if not seasons:
+        return True
+    if season in seasons:
+        return episode <= seasons[season] + EPISODE_MARGIN
+    # The next season may not be listed yet; allow it up to the length of
+    # the longest listed season.
+    return season <= max(seasons) + 1 and episode <= max(seasons.values()) + EPISODE_MARGIN
+
 # =========================================================
 # MEDIA RESOLUTION
 # =========================================================
@@ -83,6 +125,8 @@ async def resolve_media(type_: str, id_: str):
 
     aliases = meta.get("aliases") or []
 
+    exists = episode_exists(meta.get("videos"), season, episode)
+
     logger.info("=== RESOLVED MEDIA ===")
     logger.info("Type: %s", type_)
     logger.info("IMDb: %s", imdb_id)
@@ -100,4 +144,5 @@ async def resolve_media(type_: str, id_: str):
         "aliases": aliases,
         "season": season,
         "episode": episode,
+        "exists": exists,
     }
