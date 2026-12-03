@@ -1,3 +1,15 @@
+# Cauldron v0.9.20
+
+## Fixed
+
+- **Empty stream lists when a better answer was a second away.** To reply
+  quickly, a search answers once the fast sources hold any results for the
+  title, even if slower ones are still running. Season packs counted, so for
+  someone with season packs turned off the reply could hold only packs, which
+  were then dropped, leaving no streams while Prowlarr returned the episode
+  moments later. The early reply now waits until at least one result passes
+  the same episode filter the stream list will apply.
+
 # Cauldron v0.9.19
 
 ## Improved

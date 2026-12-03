@@ -462,9 +462,32 @@ async def _stream(
     # SEARCH
     # -----------------------------------------------------
 
+    # Series results must be for this episode (or, when the config allows,
+    # a pack of its season). The search also uses this to decide when it
+    # holds enough to reply early.
+    episode_filter = None
+    if (
+        media["type"] == "series"
+        and media["season"] is not None
+        and media["episode"] is not None
+    ):
+        season = int(media["season"])
+        episode = int(media["episode"])
+
+        # Season packs for this season stay when the config allows them;
+        # playback then picks the episode's file out of the pack.
+        allow_packs = bool(cfg.get("allow_season_packs", False))
+
+        def episode_filter(torrent) -> bool:
+            title = getattr(torrent, "title", "")
+            return title_matches_episode(title, season, episode) or (
+                allow_packs and pack_covers_season(title, season)
+            )
+
     try:
         results = await search_all(
             media["title"],
+            usable=episode_filter,
             imdb_id=media["imdb_id"],
             season=media["season"],
             episode=media["episode"],
@@ -515,27 +538,8 @@ async def _stream(
 
     # Narrow series results before asking the debrid provider about cache
     # availability. This avoids sending hashes for unrelated episodes.
-    if (
-        media["type"] == "series"
-        and media["season"] is not None
-        and media["episode"] is not None
-    ):
-        season = int(media["season"])
-        episode = int(media["episode"])
-
-        # Season packs for this season stay when the config allows them;
-        # playback then picks the episode's file out of the pack.
-        allow_packs = bool(cfg.get("allow_season_packs", False))
-
-        results = [
-            torrent
-            for torrent in results
-            if title_matches_episode(getattr(torrent, "title", ""), season, episode)
-            or (
-                allow_packs
-                and pack_covers_season(getattr(torrent, "title", ""), season)
-            )
-        ]
+    if episode_filter is not None:
+        results = [torrent for torrent in results if episode_filter(torrent)]
 
         logger.info(
             "AFTER EPISODE FILTER: %d",
