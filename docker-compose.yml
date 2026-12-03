@@ -124,6 +124,9 @@ services:
     profiles: ["full"]
     image: postgres:16-alpine
     restart: always
+    # Docker's default 64MB /dev/shm is too small for a parallel VACUUM of
+    # Zilean's Torrents table once it holds about a million rows.
+    shm_size: 256mb
     environment:
       POSTGRES_DB: zilean
       POSTGRES_USER: zilean
