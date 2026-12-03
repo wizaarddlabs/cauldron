@@ -1,3 +1,16 @@
+# Cauldron v0.9.21
+
+## Fixed
+
+- **Zilean's database never vacuumed.** In the `full` profile, the Postgres
+  container that holds Zilean's torrent index ran with Docker's default 64MB
+  of shared memory. Once the `Torrents` table grows to around a million rows,
+  Postgres runs VACUUM with parallel workers that need more than that, so every
+  run failed with `could not resize shared memory segment ... No space left on
+  device`, leaving dead rows and stale planner statistics to pile up. The
+  service now sets `shm_size: 256mb`. Existing installs pick it up with
+  `docker compose --profile full up -d zilean-postgres`; the data is kept.
+
 # Cauldron v0.9.20
 
 ## Fixed
