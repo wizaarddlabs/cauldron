@@ -12,11 +12,6 @@ CINEMETA_URL = (
     "https://v3-cinemeta.strem.io/meta/{type}/{id}.json"
 )
 
-# Cinemeta can lag a day or two behind a new episode, so an episode is only
-# treated as nonexistent when it is this far past the last one listed.
-EPISODE_MARGIN = 3
-
-
 def _int(value):
     try:
         return int(value)
@@ -26,33 +21,31 @@ def _int(value):
 
 def episode_exists(videos, season, episode) -> bool:
     """
-    False only when Cinemeta's episode list shows the episode cannot exist:
-    well past the last listed episode of its season, in a season well past
-    the last listed one, or in the next, unlisted season but far longer than
-    any season the show has had. Anything Cinemeta does not cover counts as
-    existing, so missing or partial data never blocks a search.
+    False only for an episode number no season of the show comes close to
+    (S3E229 of an eight-episode-a-season show), as sent by clients that step
+    through episode numbers.
+
+    Season numbers are not compared: catalogs built from TMDB or TVDB number
+    seasons differently from Cinemeta, so a season Cinemeta lacks, or one it
+    splits or merges, can still be real. The limit is twice the longest
+    season Cinemeta lists, and at least ten episodes past it. Anything
+    Cinemeta does not cover counts as existing.
     """
 
     if not season or episode is None or not isinstance(videos, list):
         return True
 
-    seasons: dict[int, int] = {}
+    longest = 0
     for video in videos:
         if not isinstance(video, dict):
             continue
-        number = _int(video.get("season"))
         ep = _int(video.get("episode", video.get("number")))
-        if number is None or ep is None:
-            continue
-        seasons[number] = max(seasons.get(number, 0), ep)
+        if ep is not None and _int(video.get("season")):
+            longest = max(longest, ep)
 
-    if not seasons:
+    if not longest:
         return True
-    if season in seasons:
-        return episode <= seasons[season] + EPISODE_MARGIN
-    # The next season may not be listed yet; allow it up to the length of
-    # the longest listed season.
-    return season <= max(seasons) + 1 and episode <= max(seasons.values()) + EPISODE_MARGIN
+    return episode <= max(longest * 2, longest + 10)
 
 # =========================================================
 # MEDIA RESOLUTION

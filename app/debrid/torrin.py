@@ -338,7 +338,25 @@ class TorrinClient(DebridClient):
 
             data = response.json()
 
-        return str(data["id"])
+            torrent_id = str(data["id"])
+
+            # Real-Debrid clients pick the files to download next; a torrent
+            # left waiting for that may never list its files. Torrin may not
+            # need it, so a refusal here is not an error.
+            try:
+                select = await client.post(
+                    f"{self._base}/rest/1.0/torrents/selectFiles/{torrent_id}",
+                    headers=self._headers,
+                    data={"files": "all"},
+                )
+                if select.status_code >= 400:
+                    logger.info(
+                        "Torrin selectFiles answered HTTP %d", select.status_code
+                    )
+            except Exception as exc:
+                logger.info("Torrin selectFiles failed: %s", type(exc).__name__)
+
+        return torrent_id
 
     # ---------------------------------------------------------
     # LIST FILES
@@ -349,6 +367,9 @@ class TorrinClient(DebridClient):
         self,
         torrent_id: str,
     ) -> list[dict]:
+        return (await self._info(torrent_id)).get("files") or []
+
+    async def _info(self, torrent_id: str) -> dict:
 
         url = f"{self._base}/rest/1.0/torrents/info/{torrent_id}"
 
@@ -365,7 +386,7 @@ class TorrinClient(DebridClient):
 
             data = response.json()
 
-        return data.get("files", [])
+        return data if isinstance(data, dict) else {}
 
     # ---------------------------------------------------------
     # PLAYBACK
@@ -375,8 +396,17 @@ class TorrinClient(DebridClient):
     # signed, playable HTTPS URL (valid 24h).
 
     async def playable_files(self, torrent_id: str) -> list[tuple[str, int | None]]:
+        info = await self._info(torrent_id)
+        files = [f for f in info.get("files") or [] if isinstance(f, dict)]
+        if not files:
+            # Say what Torrin reports, so a torrent stuck in one state can be
+            # told from one still being added.
+            raise RuntimeError(
+                "Torrent files not listed yet "
+                f"(Torrin status: {info.get('status') or 'none'}, "
+                f"progress: {info.get('progress', '?')})"
+            )
         # links[] (what file_index counts) holds one entry per selected file.
-        files = [f for f in await self.list_files(torrent_id) if isinstance(f, dict)]
         if any("selected" in f for f in files):
             files = [f for f in files if f.get("selected")]
         return [file_entry(f) for f in files]

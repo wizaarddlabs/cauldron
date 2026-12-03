@@ -1,3 +1,21 @@
+# Cauldron v0.9.23
+
+## Fixed
+
+- **Real episodes hidden as "no such episode".** v0.9.22 skipped searches for
+  episodes past the end of what Cinemeta lists, including whole seasons it
+  doesn't list. Catalogs built from TMDB or TVDB number seasons differently,
+  so real episodes such as S13E4 of a show Cinemeta splits into fewer
+  seasons got no streams. Season numbers are no longer compared: a search is
+  skipped only for an episode number far beyond any season of the show (more
+  than twice its longest season, and at least ten episodes past it), which
+  still stops clients stepping through S3E229, S3E230, ...
+- **Torrin playback never started.** After adding a torrent, Cauldron waited
+  for Torrin to list its files, which never happened within the 30 seconds
+  allowed. Like Real-Debrid, whose API Torrin follows, Cauldron now selects
+  all files right after adding the torrent. While waiting, the log shows
+  Torrin's own status and progress for the torrent.
+
 # Cauldron v0.9.22
 
 ## Fixed
