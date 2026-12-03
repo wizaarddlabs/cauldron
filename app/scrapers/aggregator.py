@@ -395,6 +395,7 @@ async def search_all(
     year: int | None = None,
     aliases: list | None = None,
     fast: bool = False,
+    usable=None,
 ) -> list[TorrentResult]:
     """
     Search every source, filter to the requested title / episode and merge.
@@ -404,6 +405,11 @@ async def search_all(
     have passed and at least one source has answered. Sources still running
     then finish in the background and the complete result set is cached for
     the next request. Without ``fast`` every source is awaited.
+
+    ``usable`` (a result -> bool check, such as the caller's episode filter)
+    narrows what counts as enough to reply early: at least one finished
+    result must pass it, so a reply isn't sent with results the caller
+    would discard anyway.
 
     A user's own Torrin account results are never cached: the cache is
     shared by everyone requesting the same title.
@@ -438,9 +444,13 @@ async def search_all(
         jobs, started = _shared_jobs(query, imdb_id, season, episode, media_type)
 
         if fast:
-            done_lists, pending = await _wait_soft(
-                jobs, lambda lists: bool(finish(lists, log=False))
-            )
+            def enough(lists: list[list[TorrentResult]]) -> bool:
+                found = finish(lists, log=False)
+                if usable is not None:
+                    return any(usable(result) for result in found)
+                return bool(found)
+
+            done_lists, pending = await _wait_soft(jobs, enough)
             shared = finish(done_lists)
 
             if pending:
