@@ -1,6 +1,6 @@
-import json
-
 """Cinemeta redirects; batched Premiumize / Torrin cache checks."""
+
+import json
 
 import httpx
 import pytest
