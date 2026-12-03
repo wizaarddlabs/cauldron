@@ -127,7 +127,7 @@ class ProwlarrScraper(Scraper):
         episode: str | None,
         media_type: str | None,
     ) -> list[str]:
-        if media_type == "series" and season and episode:
+        if media_type == "series" and season is not None and episode is not None:
             try:
                 s, e = int(season), int(episode)
             except ValueError:

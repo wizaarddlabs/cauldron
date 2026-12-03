@@ -1,3 +1,21 @@
+# Cauldron v0.9.17
+
+## Improved
+
+- **The Pirate Bay backs off properly.** apibay limits each server IP, not
+  each search, so with many people searching at once TPB was refused again
+  the moment its 5-minute pause ended. TPB now gets at most one request every
+  5 seconds across all searches; searches in between skip it. A source that
+  is refused again right after its pause now waits twice as long each time,
+  up to an hour, and goes back to normal once it answers.
+
+## Fixed
+
+- **Specials (Season 0) found nothing.** Season 0 was treated as "no
+  season", so Prowlarr, the public sites and Zilean were searched without
+  `S00E01` and every result was filtered out. Specials are now searched like
+  any other episode.
+
 # Cauldron v0.9.16
 
 ## Improved

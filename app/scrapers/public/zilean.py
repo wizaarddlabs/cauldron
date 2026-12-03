@@ -33,10 +33,10 @@ class ZileanMixin:
             "ImdbId": imdb_id,
         }
 
-        if season:
+        if season is not None:
             params["Season"] = season
 
-        if episode:
+        if episode is not None:
             params["Episode"] = episode
 
         try:
