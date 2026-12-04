@@ -1,3 +1,64 @@
+# Cauldron v1.0.0
+
+Cauldron is now 1.0. It has run a public instance with thousands of saved
+configs, and every supported debrid service has been confirmed working in
+production. From this release on, **saved addon URLs and inline configs stay
+compatible**: an addon installed today keeps working after future updates
+without being reinstalled.
+
+## What Cauldron does
+
+- **Searches many sources at once.** The Pirate Bay, 1337x, YTS, Nyaa, EZTV
+  and Bitsearch, plus Zilean, Prowlarr, Comet and MediaFusion if you run
+  them. Each source runs on its own, so one slow or failing source never holds
+  up the rest, and sites that rate-limit or block Cauldron are paused for a
+  while instead of being hit on every search.
+- **Fast replies to Stremio.** Cauldron answers as soon as it has usable
+  results, usually within about 4.5 seconds. Slower sources finish in the
+  background, and the full result set is cached for 30 minutes for whoever
+  asks next.
+- **Strict matching.** A search for *Cars* doesn't return *Cars 2* or
+  *Counting Cars*, and *Blade Runner* (1982) doesn't return *Blade Runner
+  2049*. Episodes are matched in every common format (`S01E01`, `1x01`, ...),
+  and requests for episode numbers far past the end of a show get no streams
+  straight away, without a search.
+- **Season packs.** With **Allow season packs** on, whole-season torrents are
+  listed for an episode, and playback picks that episode's file from inside
+  the pack. Each pack has its own binge group, so Stremio's "next episode"
+  stays in the same pack.
+- **Debrid providers:** Real-Debrid, AllDebrid, Premiumize, TorBox, Torrin and
+  Offcloud, or P2P with no debrid at all. One addon can check several
+  providers at once. Cache status is checked live, and a provider that can't
+  tell shows **❔ Unknown** rather than "uncached".
+- **Your filters, your order.** Cached only, minimum seeders, maximum size,
+  excluded languages and a limit per resolution; sort by any order of cached,
+  resolution, seeders, quality, size and leechers.
+- **Playback that doesn't waste your account.** Torrents already in your
+  debrid account are reused rather than added again, and playback links are
+  cached for 5 minutes so the player's repeated requests don't hit your
+  provider each time.
+- **REST API:** `/api/search`, `/api/availability` and `/api/resolve` for
+  your own apps and scripts.
+
+## Security and privacy
+
+- Saved configs are encrypted at rest. Logs show only a short prefix of each
+  config ID and never show API keys.
+- Magnets from private trackers are rebuilt from the info hash, so tracker
+  passkeys never leak, and private-indexer results are offered only through
+  debrid.
+- Per-IP rate limits protect the server and the sites it searches.
+
+## Self-hosting
+
+- One `docker compose` file runs Cauldron and Redis. The `full` profile adds
+  Zilean with its Postgres database.
+- Images are published automatically for every release.
+
+## Since v0.9.24
+
+- No code changes. This release marks the v0.9 series stable.
+
 # Cauldron v0.9.24
 
 ## Fixed
