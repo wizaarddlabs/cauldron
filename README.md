@@ -311,6 +311,7 @@ This allows the Stremio configuration UI to directly control result ordering.
 * **Quality Score**
 * **Size**
 * **Leechers**
+* **Language** — releases in your preferred languages first
 
 Aliases such as `cache`, `cached`, `cache_status`, and `Cache Status` are normalized internally.
 

@@ -213,6 +213,7 @@
       </details>
     </div>
     {% endfor %}
+    <p class="muted small">Preferred languages rank first wherever you put <strong>Language</strong> in Sorting below.</p>
   </section>
 
   <section class="card">
@@ -227,7 +228,8 @@
   </section>
 
   <details class="card collapsible">
-    <summary><h2>Quality preferences</h2><span class="summary-hint">Ranking boosts</span></summary>
+    <summary><h2>Quality preferences</h2><span class="summary-hint">Not used for Stremio yet</span></summary>
+    <p class="muted small">These boosts don't change Stremio streams yet: they follow the Sorting order below.</p>
     <div class="pills">
       {% for name, label in [('prefer_4k','Prefer 4K'),('prefer_hdr','HDR'),('prefer_dolby_vision','Dolby Vision'),('prefer_remux','Remux'),('prefer_hevc','HEVC'),('prefer_atmos','Atmos')] %}
       <label class="pill"><input type="checkbox" name="{{ name }}" value="1" {% if prefs[name] | default(true) %}checked{% endif %}><span>{{ label }}</span></label>
@@ -248,7 +250,7 @@
     <summary><h2 class="sorting-title">Sorting</h2><span class="summary-hint">Ranking order</span></summary>
     <p class="muted small sort-help">Move criteria to choose how results are ranked. Priority 1 is checked first; lower priorities break ties.</p>
     <div class="sortable-list" id="sortCriteria" role="list" aria-label="Sort priorities">
-      {% for value, label in [('seeders','Seeders'),('size','Size'),('resolution','Resolution'),('quality','Quality Score'),('cached','Cache Status'),('leechers','Leechers')] %}
+      {% for value, label in [('seeders','Seeders'),('size','Size'),('resolution','Resolution'),('quality','Quality Score'),('cached','Cache Status'),('language','Language'),('leechers','Leechers')] %}
       <div class="sortable-item" data-value="{{ value }}" role="listitem">
         <span class="sort-controls">
           <button type="button" class="sort-btn up" aria-label="Move {{ label }} up" title="Move up" onclick="moveItem(this, -1)">↑</button>
@@ -279,7 +281,7 @@
         <input id="min_seeders" type="number" inputmode="numeric" name="min_seeders" min="0" value="{{ prefs.min_seeders or 0 }}">
       </div>
       <div>
-        <label for="seeder_weight">Seeder weight (multiplier)</label>
+        <label for="seeder_weight">Seeder weight (multiplier, not used for Stremio yet)</label>
         <input id="seeder_weight" type="number" inputmode="decimal" name="seeder_weight" min="0" step="0.1" value="{{ prefs.seeder_weight if prefs.seeder_weight is not none else 1 }}">
       </div>
     </div>

@@ -692,7 +692,7 @@ async def _stream(
     # -----------------------------------------------------
 
     try:
-        from app.filtering.sorting import sort_torrents
+        from app.filtering.sorting import sort_torrents, with_language_criterion
 
         sort_criteria = cfg.get(
             "sort_criteria"
@@ -717,6 +717,9 @@ async def _stream(
                 "quality",
             ]
 
+        preferred_languages = cfg.get("preferred_languages") or []
+        sort_criteria = with_language_criterion(sort_criteria, preferred_languages)
+
         sort_order = cfg.get(
             "sort_order",
             "desc",
@@ -739,6 +742,7 @@ async def _stream(
             cache_status_map=(
                 cache_status_map
             ),
+            preferred_languages=preferred_languages,
         )
 
         logger.info(
