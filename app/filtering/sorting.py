@@ -20,6 +20,7 @@ The order of sort_criteria determines priority.
 
 import logging
 
+from app.filtering.matchers import matches_required_languages
 from app.models import TorrentResult
 from app.season_packs import is_season_pack
 
@@ -74,6 +75,10 @@ def _normalize_criterion(value: str) -> str:
         "size": "size",
         "size_bytes": "size",
         "size-bytes": "size",
+
+        "language": "language",
+        "languages": "language",
+        "lang": "language",
     }
 
     return aliases.get(value, value)
@@ -290,6 +295,7 @@ def _sort_value(
     torrent: TorrentResult,
     criterion: str,
     cache_status_map: dict | None,
+    preferred_languages: list[str] | None = None,
 ):
     criterion = _normalize_criterion(
         criterion
@@ -341,7 +347,35 @@ def _sort_value(
             torrent
         )
 
+    if criterion == "language":
+        # 1 for a release in one of the preferred languages. Without
+        # preferred languages, every release ties.
+        return int(
+            bool(preferred_languages)
+            and matches_required_languages(torrent.title, preferred_languages)
+        )
+
     return 0
+
+
+def with_language_criterion(
+    criteria: list[str],
+    preferred_languages: list[str] | None,
+) -> list[str]:
+    """
+    Sort criteria with "language" added straight after cache status (or
+    first, if cache status isn't used) when preferred languages are set but
+    the criteria don't mention language. Configs saved before language was a
+    sort option chose preferred languages expecting them to count.
+    """
+
+    criteria = _normalize_criteria(criteria)
+
+    if not preferred_languages or "language" in criteria:
+        return criteria
+
+    at = criteria.index("cached") + 1 if "cached" in criteria else 0
+    return [*criteria[:at], "language", *criteria[at:]]
 
 
 # ---------------------------------------------------------
@@ -354,6 +388,7 @@ def sort_torrents(
     sort_order: str = "desc",
     allow_season_packs: bool = False,
     cache_status_map: dict | None = None,
+    preferred_languages: list[str] | None = None,
 ) -> list[TorrentResult]:
 
     if not torrents:
@@ -420,6 +455,7 @@ def sort_torrents(
                 torrent,
                 criterion,
                 cache_status_map,
+                preferred_languages,
             )
             for criterion in criteria
         )

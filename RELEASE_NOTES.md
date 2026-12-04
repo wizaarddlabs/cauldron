@@ -1,3 +1,27 @@
+# Cauldron v1.0.1
+
+## New
+
+- **Sort by language.** Sorting has a new **Language** option that puts
+  releases in your preferred languages first. Move it anywhere in the
+  priority list like the other options: for example Cache Status, Language,
+  Resolution shows cached streams first, with your languages first among
+  them. With no preferred languages chosen, it changes nothing.
+
+## Fixed
+
+- **Preferred languages did nothing in Stremio.** The setting was only read
+  by the REST API's ranking, never when sorting Stremio streams. Addons
+  already saved with preferred languages now use them straight after cache
+  status (or first, if cache status isn't in their sort order), with no need
+  to reinstall. Addons without preferred languages sort exactly as before.
+
+## Changed
+
+- The settings page now says that **Quality preferences** and **Seeder
+  weight** don't change Stremio streams yet. Stremio streams follow the
+  Sorting order.
+
 # Cauldron v1.0.0
 
 Cauldron is now 1.0. It has run a public instance with thousands of saved
