@@ -26,6 +26,8 @@
   .paused { color: var(--danger); }
   .ok { color: #4ade80; }
   code { word-break: break-all; }
+  form.signout { display: flex; justify-content: center; margin: -10px 0 18px; }
+  form.signout button { width: auto; min-height: 0; margin: 0; padding: 6px 14px; font-size: .85rem; }
   form.inline { display: inline; margin: 0; }
   form.inline button { padding: 4px 10px; font-size: .8rem; width: auto; }
 </style>
@@ -35,6 +37,10 @@
 
 <h1>🧙 Cauldron admin</h1>
 <p class="subtitle">v{{ version }} · up {{ uptime }} · {{ now }}</p>
+<form class="signout" method="post" action="/admin/logout">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button type="submit" class="secondary">Sign out</button>
+</form>
 
 <section class="card">
   <h2>Users</h2>

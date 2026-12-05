@@ -835,10 +835,11 @@ Refer to `.env.example` for the complete current configuration.
 
 ## Admin dashboard
 
-Set `ADMIN_PASSWORD` to turn on a dashboard at `/admin`. The browser asks for
-the password (any user name works); without it set, `/admin` is a 404. Serve
-Cauldron over HTTPS so the password isn't sent in the clear. Ten wrong
-passwords from one IP lock it out for 15 minutes.
+Set `ADMIN_PASSWORD` to turn on a dashboard at `/admin`. It opens on a sign-in
+page; once the password is entered, the browser stays signed in for 12 hours
+(changing the password signs everyone out). Without `ADMIN_PASSWORD` set,
+`/admin` is a 404. Serve Cauldron over HTTPS so the password isn't sent in the
+clear. Ten wrong passwords from one IP lock it out for 15 minutes.
 
 It shows:
 

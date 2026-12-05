@@ -1,3 +1,12 @@
+# Cauldron v1.1.1
+
+## Changed
+
+- **The admin dashboard has a sign-in page.** `/admin` now asks for
+  `ADMIN_PASSWORD` on its own page instead of the browser's user name and
+  password popup. Signing in lasts 12 hours, with a Sign out button on the
+  dashboard; changing `ADMIN_PASSWORD` signs everyone out.
+
 # Cauldron v1.1.0
 
 ## New
