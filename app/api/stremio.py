@@ -4,7 +4,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app import anime, blocklist
+from app import anime, blocklist, stats
 from app.api.debrid_accounts import (
     PROVIDER_LABELS,
     STREAM_MODE_BEST,
@@ -453,6 +453,8 @@ async def _stream(
         accounts.append(
             DebridAccount(provider_str, api_key, client)
         )
+
+    stats.record_stream(config, media["type"], [account.provider for account in accounts])
 
     if accounts:
         logger.info(
@@ -1072,6 +1074,7 @@ async def _playback(
         logger.info(
             "PLAYBACK CACHE HIT"
         )
+        stats.record_playback(provider_str, "cached")
 
         logger.info(
             "Provider: %s",
@@ -1213,6 +1216,7 @@ async def _playback(
                 provider_str,
                 redact_value(exc, api_key),
             )
+            stats.record_playback(provider_str, "failed")
 
             raise HTTPException(
                 status_code=502,
@@ -1250,6 +1254,7 @@ async def _playback(
                     logger.info(
                         "PLAYBACK RESOLVED"
                     )
+                    stats.record_playback(provider_str, "resolved")
 
                     logger.info(
                         "Provider: %s",
@@ -1293,6 +1298,7 @@ async def _playback(
             except NoVideoFile as exc:
                 # A fake release (often an .exe): never hand it to the player.
                 logger.warning("Refusing playback: %s", exc)
+                stats.record_playback(provider_str, "refused")
                 blocklist.add(info_hash, str(exc))
 
                 raise HTTPException(
@@ -1303,6 +1309,7 @@ async def _playback(
             except EpisodeNotInPack as exc:
                 # The files are listed; waiting won't add the episode.
                 logger.warning("Season pack playback: %s", exc)
+                stats.record_playback(provider_str, "not_in_pack")
 
                 raise HTTPException(
                     status_code=404,
@@ -1327,6 +1334,7 @@ async def _playback(
             "after 30 seconds: %s",
             last_error,
         )
+        stats.record_playback(provider_str, "failed")
 
         raise HTTPException(
             status_code=504,

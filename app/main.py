@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.admin import router as admin_router
 from app.api.routes import router as api_router
 from app.api.stremio import router as stremio_router
 from app.cache.store import get_cache_backend_status, get_cache_stats
@@ -113,6 +114,7 @@ app.add_middleware(
 # ROUTES
 # ==================================================
 
+app.include_router(admin_router)
 app.include_router(web_router)
 app.include_router(api_router)
 app.include_router(stremio_router)

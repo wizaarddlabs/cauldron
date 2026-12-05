@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d12">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Cauldron admin</title>
+<link rel="icon" href="{{ asset_url('cauldron.png') }}">
+<link rel="stylesheet" href="{{ asset_url('style.css') }}">
+<style>
+  .admin { max-width: 960px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--field); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .stat b { display: block; font-size: 1.6rem; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: .85rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  .table-wrap { overflow-x: auto; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 8px; }
+  .bar { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+  .bar-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; margin-top: 4px; }
+  .paused { color: var(--danger); }
+  .ok { color: #4ade80; }
+  code { word-break: break-all; }
+  form.inline { display: inline; margin: 0; }
+  form.inline button { padding: 4px 10px; font-size: .8rem; width: auto; }
+</style>
+</head>
+<body>
+<main class="cauldron admin">
+
+<h1>🧙 Cauldron admin</h1>
+<p class="subtitle">v{{ version }} · up {{ uptime }} · {{ now }}</p>
+
+<section class="card">
+  <h2>Users</h2>
+  <div class="stats">
+    <div class="stat"><b>{{ configs.saved }}</b><span>saved configs</span></div>
+    <div class="stat"><b>{{ configs.new_day }}</b><span>new in 24h</span></div>
+    <div class="stat"><b>{{ configs.new_week }}</b><span>new in 7 days</span></div>
+    <div class="stat"><b>{{ configs.active_day }}</b><span>active in 24h</span></div>
+    <div class="stat"><b>{{ configs.active_week }}</b><span>active in 7 days</span></div>
+  </div>
+  <p class="muted small">Active counts saved and inline (AIOStreams) configs that requested streams. Activity is recorded from v1.1.0 on.</p>
+</section>
+
+<section class="card">
+  <h2>Traffic, last 24 hours</h2>
+  <div class="bars" role="img" aria-label="Stream requests per hour">
+    {% for h in hours %}
+    <div class="bar" style="height: {{ (h.streams / peak * 100) | round(1) }}%" title="{{ h.hour }}: {{ h.streams }} stream requests, {{ h.playbacks }} playbacks"></div>
+    {% endfor %}
+  </div>
+  <div class="bar-labels"><span>{{ hours[0].hour }}</span><span>{{ hours[-1].hour }} UTC</span></div>
+  <p class="muted small">{{ streams_total }} stream requests since the last restart. Hover a bar for that hour.</p>
+
+  <div class="table-wrap">
+  <table>
+    <tr><th>Content</th><th class="num">Stream requests</th></tr>
+    {% for kind, count in streams_by_type %}
+    <tr><td>{{ kind }}</td><td class="num">{{ count }}</td></tr>
+    {% else %}
+    <tr><td colspan="2" class="muted">None yet</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Providers</h2>
+  <div class="table-wrap">
+  <table>
+    <tr>
+      <th>Provider</th><th class="num">Stream requests</th>
+      <th class="num">Played</th><th class="num">Link reused</th><th class="num">Failed</th>
+      <th class="num">Fake refused</th><th class="num">Not in pack</th>
+    </tr>
+    {% set plays = dict(playbacks) %}
+    {% for provider, count in streams_by_provider %}
+    {% set p = plays.get(provider, {}) %}
+    <tr>
+      <td>{{ provider }}</td><td class="num">{{ count }}</td>
+      <td class="num">{{ p.get('resolved', 0) }}</td><td class="num">{{ p.get('cached', 0) }}</td>
+      <td class="num">{{ p.get('failed', 0) }}</td><td class="num">{{ p.get('refused', 0) }}</td>
+      <td class="num">{{ p.get('not_in_pack', 0) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">None yet</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  <p class="muted small">Since the last restart. "Link reused" is the player asking again for a link Cauldron already resolved.</p>
+</section>
+
+<section class="card">
+  <h2>Sources</h2>
+  <div class="table-wrap">
+  <table>
+    <tr>
+      <th>Source</th><th>Status</th><th class="num">Searches</th><th class="num">Failed</th>
+      <th class="num">Avg results</th><th class="num">Avg time</th>
+    </tr>
+    {% for s in sources %}
+    <tr>
+      <td>{{ s.name }}</td>
+      <td>{% if s.paused_minutes %}<span class="paused">paused {{ s.paused_minutes }} min</span>{% else %}<span class="ok">ok</span>{% endif %}</td>
+      <td class="num">{{ s.searches }}</td><td class="num">{{ s.failures }}</td>
+      <td class="num">{{ s.average_results }}</td><td class="num">{{ s.average_seconds }}s</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">No searches since the last restart</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  <p class="muted small">Sites answering 403 or 429 are paused automatically. Searches answered from the search cache don't reach sources.</p>
+</section>
+
+<section class="card">
+  <h2>Search cache</h2>
+  <div class="stats">
+    <div class="stat"><b>{{ cache_backend }}</b><span>backend</span></div>
+    <div class="stat"><b>{{ cache.hit_rate_percent }}%</b><span>hit rate</span></div>
+    <div class="stat"><b>{{ cache.hits }}</b><span>hits</span></div>
+    <div class="stat"><b>{{ cache.misses }}</b><span>misses</span></div>
+  </div>
+</section>
+
+<section class="card" id="fakes">
+  <h2>Fake torrents ({{ fakes | length }})</h2>
+  <p class="muted small">Torrents playback found to hold no video file. They are hidden from everyone's results.</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>Hash</th><th>Files</th><th>Added</th><th></th></tr>
+    {% for f in fakes %}
+    <tr>
+      <td><code>{{ f.hash }}</code></td>
+      <td class="small">{{ f.reason }}</td>
+      <td class="small">{{ f.added[:16] | replace('T', ' ') }}</td>
+      <td>
+        <form class="inline" method="post" action="/admin/fakes/unblock">
+          <input type="hidden" name="info_hash" value="{{ f.hash }}">
+          <input type="hidden" name="token" value="{{ token }}">
+          <button type="submit" class="secondary">Unblock</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">None recorded</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

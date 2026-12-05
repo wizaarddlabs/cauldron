@@ -317,6 +317,29 @@ Aliases such as `cache`, `cached`, `cache_status`, and `Cache Status` are normal
 
 ---
 
+# Anime (Kitsu IDs)
+
+Stremio anime catalogs such as Anime Kitsu identify shows by Kitsu ID
+(`kitsu:46474:5` is episode 5 of Frieren) rather than IMDb ID. Cauldron
+looks the ID up on Kitsu's API for every title it lists (English, romaji,
+abbreviations) and searches Nyaa, the public sites, Prowlarr and Comet for
+the episode.
+
+* Releases are matched however anime groups name them:
+  `[SubsPlease] Sousou no Frieren - 05 (1080p)`, `Frieren S01E05`,
+  `[Erai-raws] Shingeki no Kyojin Season 2 - 05`. A leading `[Group]` tag is
+  ignored.
+* Kitsu lists each season as its own show, numbering episodes from 1. For an
+  entry titled "Season 2" (or "2nd Season", "S2"), only releases naming that
+  season match; a bare `- 05` is taken as the first season's.
+* Season packs and batches play the requested episode's file, as for other
+  series.
+
+Set `KITSU_API_BASE` to use another Kitsu API address
+(default `https://kitsu.app/api/edge`).
+
+---
+
 # Supported Debrid Providers
 
 Cauldron currently supports:
@@ -810,6 +833,30 @@ Generated addon configuration payloads are encrypted in SQLite. Keep the
 plaintext configurations remain readable and are encrypted when newly saved.
 Refer to `.env.example` for the complete current configuration.
 
+## Admin dashboard
+
+Set `ADMIN_PASSWORD` to turn on a dashboard at `/admin`. The browser asks for
+the password (any user name works); without it set, `/admin` is a 404. Serve
+Cauldron over HTTPS so the password isn't sent in the clear. Ten wrong
+passwords from one IP lock it out for 15 minutes.
+
+It shows:
+
+* **Users:** saved configs, new ones in the last day and week, and how many
+  configs (saved or inline) requested streams in the last day and week.
+* **Traffic:** stream requests per hour over the last 24 hours, by content
+  type (movie, series, anime).
+* **Providers:** stream requests and playback outcomes per debrid provider:
+  played, failed, fake refused, episode not in pack.
+* **Sources:** each source's searches, failures, average results and
+  response time, and which sites are paused after a 403 / 429.
+* **Search cache:** backend and hit rate.
+* **Fake torrents:** every torrent playback found to hold no video, with a
+  button to unblock one.
+
+Traffic, provider and source figures are kept in memory and start again at
+each restart; config activity is stored in `/data/cauldron.db`.
+
 ## Rate limiting
 
 Requests over a limit get `429 Too Many Requests` with a `Retry-After` header.
@@ -946,7 +993,8 @@ Cauldron can aggregate results from the following sources:
 * **The Pirate Bay** — public torrent search.
 * **1337x** — public torrent search.
 * **YTS** — movie-focused API search.
-* **Nyaa** — anime-focused public search.
+* **Nyaa** — anime-focused public search; searched with the episode number
+  for Kitsu (anime catalog) requests.
 * **EZTV** — series-focused API search.
 * **Bitsearch** — API-backed search with local request caching.
 * **Torrin** — Torrin aggregation/search integration.

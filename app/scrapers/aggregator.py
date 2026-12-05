@@ -2,6 +2,7 @@ import asyncio
 import logging
 import time
 
+from app import stats
 from app.cache.store import cache_get, cache_set
 from app.config import get_settings
 from app.debrid.torrin import TorrinClient
@@ -60,6 +61,7 @@ async def _safe_search(
             query,
             time.perf_counter() - started_at,
         )
+        stats.record_source(scraper.name, time.perf_counter() - started_at, len(results))
 
         return results
 
@@ -70,6 +72,7 @@ async def _safe_search(
             time.perf_counter() - started_at,
             query,
         )
+        stats.record_source(scraper.name, time.perf_counter() - started_at, None)
         return []
     except Exception as exc:
         logger.warning(
@@ -78,6 +81,7 @@ async def _safe_search(
             time.perf_counter() - started_at,
             type(exc).__name__,
         )
+        stats.record_source(scraper.name, time.perf_counter() - started_at, None)
 
         return []
 
@@ -202,6 +206,7 @@ async def _timed(name: str, query: str, search) -> list[TorrentResult]:
         results = await search
     except Exception as exc:
         logger.warning("Source %s failed (%s)", name, type(exc).__name__)
+        stats.record_source(name, time.perf_counter() - started_at, None)
         return []
 
     logger.info(
@@ -211,6 +216,7 @@ async def _timed(name: str, query: str, search) -> list[TorrentResult]:
         query,
         time.perf_counter() - started_at,
     )
+    stats.record_source(name, time.perf_counter() - started_at, len(results))
     return results
 
 
