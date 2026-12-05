@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d12">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Cauldron admin</title>
+<link rel="icon" href="{{ asset_url('cauldron.png') }}">
+<link rel="stylesheet" href="{{ asset_url('style.css') }}">
+<style>
+  .login { max-width: 440px; margin-top: 12vh; }
+  .login .card { padding: 28px; }
+  .login label { margin-top: 0; }
+  .required { color: var(--danger); }
+  .error { color: var(--danger); margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main class="cauldron login">
+<h1>🧙 Cauldron admin</h1>
+<p class="subtitle">Sign in to view the dashboard</p>
+<section class="card">
+  <form method="post" action="/admin/login">
+    <label for="password">Admin Password <span class="required" aria-hidden="true">*</span></label>
+    <input type="password" id="password" name="password" placeholder="Enter admin password"
+           autocomplete="current-password" required autofocus>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button type="submit" class="primary">Sign In</button>
+  </form>
+</section>
+</main>
+</body>
+</html>

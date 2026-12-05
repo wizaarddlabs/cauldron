@@ -1,12 +1,13 @@
 """
 The /admin dashboard: usage, source health, caches and fake torrents.
 
-Off unless ADMIN_PASSWORD is set. The browser asks for it with HTTP Basic
-authentication (any user name); serve Cauldron over HTTPS so it isn't sent
-in the clear. Repeated wrong passwords from one IP are refused for a while.
+Off unless ADMIN_PASSWORD is set. /admin shows a sign-in form until the
+password is entered; then a signed session cookie (HttpOnly, SameSite=Strict)
+keeps the browser signed in for 12 hours. Changing the password signs every
+session out. Serve Cauldron over HTTPS so the password isn't sent in the
+clear. Repeated wrong passwords from one IP are refused for a while.
 """
 
-import base64
 import hashlib
 import hmac
 import logging
@@ -28,59 +29,79 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"], include_in_schema=False)
 
+COOKIE = "cauldron_admin"
+SESSION_SECONDS = 12 * 3600
+
 _MAX_FAILURES = 10
 _LOCKOUT_SECONDS = 15 * 60
 _failures: dict[str, list[float]] = defaultdict(list)
+
+_NO_STORE = {"Cache-Control": "no-store", "X-Frame-Options": "DENY"}
 
 
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _require_admin(request: Request) -> str:
-    """The admin password, once the request has proved it knows it."""
-
+def _password() -> str:
     password = get_settings().admin_password
     if not password:
         # Without a password the dashboard doesn't exist.
         raise HTTPException(status_code=404)
+    return password
 
-    ip = _client_ip(request)
+
+def _sign(password: str, message: str) -> str:
+    key = hashlib.sha256(password.encode()).digest()
+    return hmac.new(key, message.encode(), "sha256").hexdigest()
+
+
+def _session_cookie(password: str) -> str:
+    expires = int(time.time()) + SESSION_SECONDS
+    return f"{expires}.{_sign(password, f'session:{expires}')}"
+
+
+def _signed_in(request: Request, password: str) -> bool:
+    expires, _, signature = request.cookies.get(COOKIE, "").partition(".")
+    if not expires.isdigit() or int(expires) < time.time():
+        return False
+    return secrets.compare_digest(signature, _sign(password, f"session:{expires}"))
+
+
+def _locked_out(ip: str) -> bool:
     now = time.monotonic()
-    recent = [t for t in _failures[ip] if now - t < _LOCKOUT_SECONDS]
-    _failures[ip] = recent
-    if len(recent) >= _MAX_FAILURES:
-        raise HTTPException(status_code=429, detail="Too many wrong passwords; try again later")
+    _failures[ip] = [t for t in _failures[ip] if now - t < _LOCKOUT_SECONDS]
+    return len(_failures[ip]) >= _MAX_FAILURES
 
-    supplied = ""
-    header = request.headers.get("authorization", "")
-    if header.lower().startswith("basic "):
-        try:
-            supplied = base64.b64decode(header[6:]).decode("utf-8").split(":", 1)[1]
-        except Exception:
-            supplied = ""
 
-    if supplied and secrets.compare_digest(supplied.encode(), password.encode()):
-        _failures.pop(ip, None)
-        return password
+def _is_https(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    return request.url.scheme == "https" or forwarded == "https"
 
-    if supplied:
-        recent.append(now)
-        logger.warning("Wrong admin password from %s", ip)
 
-    raise HTTPException(
-        status_code=401,
-        detail="Admin password required",
-        headers={"WWW-Authenticate": 'Basic realm="Cauldron admin", charset="UTF-8"'},
+def _login_page(request: Request, error: str | None = None, status_code: int = 200):
+    return templates.TemplateResponse(
+        request,
+        "admin_login.html",
+        {"error": error},
+        status_code=status_code,
+        headers=_NO_STORE,
     )
+
+
+def _require_admin(request: Request) -> str:
+    """The admin password, once the request carries a valid session."""
+
+    password = _password()
+    if not _signed_in(request, password):
+        raise HTTPException(status_code=401, detail="Sign in at /admin first")
+    return password
 
 
 def _form_token(password: str) -> str:
     """Proves a form was rendered by this dashboard (CSRF protection)."""
 
-    return hmac.new(
-        hashlib.sha256(password.encode()).digest(), b"cauldron-admin-form", "sha256"
-    ).hexdigest()
+    return _sign(password, "cauldron-admin-form")
 
 
 def _uptime() -> str:
@@ -112,7 +133,9 @@ def _source_rows() -> list[dict]:
 
 @router.get("", response_class=HTMLResponse)
 async def dashboard(request: Request):
-    password = _require_admin(request)
+    password = _password()
+    if not _signed_in(request, password):
+        return _login_page(request)
 
     hours = stats.hourly()
     peak = max([h["streams"] for h in hours] + [1])
@@ -137,8 +160,48 @@ async def dashboard(request: Request):
             "token": _form_token(password),
             "now": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
         },
-        headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"},
+        headers=_NO_STORE,
     )
+
+
+@router.post("/login")
+async def login(request: Request, password: str = Form("")):
+    expected = _password()
+    ip = _client_ip(request)
+
+    if _locked_out(ip):
+        return _login_page(
+            request, "Too many wrong passwords. Try again in 15 minutes.", status_code=429
+        )
+
+    if not password or not secrets.compare_digest(password.encode(), expected.encode()):
+        _failures[ip].append(time.monotonic())
+        logger.warning("Wrong admin password from %s", ip)
+        return _login_page(request, "Wrong password.", status_code=401)
+
+    _failures.pop(ip, None)
+    response = RedirectResponse("/admin", status_code=303)
+    response.set_cookie(
+        COOKIE,
+        _session_cookie(expected),
+        max_age=SESSION_SECONDS,
+        path="/admin",
+        httponly=True,
+        samesite="strict",
+        secure=_is_https(request),
+    )
+    return response
+
+
+@router.post("/logout")
+async def logout(request: Request, token: str = Form("")):
+    password = _require_admin(request)
+    if not secrets.compare_digest(token, _form_token(password)):
+        raise HTTPException(status_code=403, detail="Invalid form token")
+
+    response = RedirectResponse("/admin", status_code=303)
+    response.delete_cookie(COOKIE, path="/admin")
+    return response
 
 
 @router.post("/fakes/unblock")
