@@ -1,3 +1,16 @@
+# Cauldron v1.0.3
+
+## Improved
+
+- **Fake torrents are hidden once found.** v1.0.2 refuses to play a torrent
+  with no video file (a fake "WEB-DL" that is really an `.exe`), but it still
+  appeared in everyone's results, often marked cached. Cauldron now
+  remembers each torrent it refuses, in the `fake_torrents` table of
+  `/data/cauldron.db`, and leaves it out of all results from then on, across
+  restarts. The log shows `Hid N known fake torrent(s)` when it does. Only
+  torrents whose file list Cauldron has read and found to hold no video are
+  recorded, never on the strength of a name.
+
 # Cauldron v1.0.2
 
 ## Fixed
