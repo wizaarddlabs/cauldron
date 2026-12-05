@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import stremio
+from app.debrid.base import DebridClient, NoVideoFile
 from app.filtering.episodes import is_multi_episode, title_matches_episode
 from app.main import app
 from app.models import TorrentResult
@@ -85,3 +86,52 @@ def test_p2p_skips_multi_episode_releases(monkeypatch):
     )
 
     assert urls == ["b" * 40]
+
+
+# ---------------------------------------------------------
+# FAKE RELEASES
+# ---------------------------------------------------------
+
+
+class _Files(DebridClient):
+    provider_name = "fake"
+
+    def __init__(self, files):
+        super().__init__("k")
+        self.files = files
+        self.played = None
+
+    async def check_cache(self, info_hashes):
+        return {}
+
+    async def add_magnet(self, magnet):
+        return "1"
+
+    async def list_files(self, torrent_id):
+        return self.files
+
+    async def get_playback_link(self, torrent_id, file_index=None):
+        self.played = file_index
+        return "link"
+
+
+async def test_torrent_with_only_an_exe_is_refused():
+    client = _Files([{"path": "Digger 2026 1080p WEB/Digger 2026 1080p WEB.exe", "bytes": 5}])
+
+    with pytest.raises(NoVideoFile):
+        await client.get_main_playback_link("1")
+    assert client.played is None
+
+
+async def test_files_without_extensions_still_use_the_provider_default():
+    client = _Files([{"path": "b_62e8e5b5", "bytes": 5}])
+
+    assert await client.get_main_playback_link("1") == "link"
+    assert client.played is None
+
+
+async def test_video_beside_an_exe_plays_the_video():
+    client = _Files([{"path": "setup.exe", "bytes": 9}, {"path": "Movie.2026.mkv", "bytes": 5}])
+
+    await client.get_main_playback_link("1")
+    assert client.played == 1

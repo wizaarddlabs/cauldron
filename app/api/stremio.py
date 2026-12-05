@@ -24,7 +24,7 @@ from app.api.playback_cache import (
 from app.api.stream_format import build_stream, cache_status_label
 from app.config import get_settings
 from app.config_store import load_config
-from app.debrid.base import EpisodeNotInPack
+from app.debrid.base import EpisodeNotInPack, NoVideoFile
 from app.debrid.factory import get_debrid_client
 from app.filtering.episodes import is_multi_episode, title_matches_episode
 from app.logging_utils import mask_config_id, redact_value
@@ -1275,6 +1275,15 @@ async def _playback(
                     "Provider returned "
                     "no playback URL"
                 )
+
+            except NoVideoFile as exc:
+                # A fake release (often an .exe): never hand it to the player.
+                logger.warning("Refusing playback: %s", exc)
+
+                raise HTTPException(
+                    status_code=404,
+                    detail="This torrent has no video file",
+                ) from None
 
             except EpisodeNotInPack as exc:
                 # The files are listed; waiting won't add the episode.
