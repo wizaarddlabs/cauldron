@@ -22,8 +22,15 @@ updates:
         patterns:
           - "*"
 
-  # Base image in the Dockerfile
+  # Base image in the Dockerfile. Moving to a new Python (3.13 -> 3.15) is
+  # done by hand once every dependency ships wheels for it; Dependabot
+  # still proposes rebuilds of the current version's image.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
