@@ -4,6 +4,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
+from app import blocklist
 from app.api.debrid_accounts import (
     PROVIDER_LABELS,
     STREAM_MODE_BEST,
@@ -531,6 +532,12 @@ async def _stream(
         "SEARCH RESULTS: %d",
         len(results),
     )
+
+    # Torrents playback has already found to be fakes with no video.
+    fakes = sum(1 for torrent in results if blocklist.is_blocked(torrent.info_hash))
+    if fakes:
+        results = [torrent for torrent in results if not blocklist.is_blocked(torrent.info_hash)]
+        logger.info("Hid %d known fake torrent(s)", fakes)
 
     if not results:
         logger.info(
@@ -1279,6 +1286,7 @@ async def _playback(
             except NoVideoFile as exc:
                 # A fake release (often an .exe): never hand it to the player.
                 logger.warning("Refusing playback: %s", exc)
+                blocklist.add(info_hash, str(exc))
 
                 raise HTTPException(
                     status_code=404,
