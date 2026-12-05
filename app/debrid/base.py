@@ -6,6 +6,7 @@ Adding a new provider = subclass this and implement the four methods.
 import asyncio
 import logging
 from abc import ABC, abstractmethod
+from pathlib import PurePosixPath
 
 from app.models import CacheStatus, ResolveResponse
 from app.season_packs import pick_episode_file, pick_main_file
@@ -50,6 +51,10 @@ async def check_in_batches(
 
 class EpisodeNotInPack(LookupError):
     """The torrent's files are listed, but none is the requested episode."""
+
+
+class NoVideoFile(LookupError):
+    """The torrent's files are listed, and none of them is a video."""
 
 
 def file_entry(file: dict) -> tuple[str, int | None]:
@@ -133,8 +138,10 @@ class DebridClient(ABC):
         video file, not whatever file the provider lists first (often a .txt,
         .nfo or .md5). Errors and an empty file list propagate so playback
         retries once the torrent is listed, as for season packs, instead of
-        falling back to the first file. Uses the provider's default only when
-        no listed file looks like a video.
+        falling back to the first file. A torrent whose files all have
+        non-video extensions (a fake release carrying an .exe) raises
+        NoVideoFile. Uses the provider's default only when some file name has
+        no extension to judge by.
         """
 
         files = await self.playable_files(torrent_id)
@@ -142,7 +149,13 @@ class DebridClient(ABC):
         if not files:
             raise RuntimeError("Torrent files not listed yet (still adding?)")
 
-        return await self.get_playback_link(torrent_id, file_index=pick_main_file(files, year=year))
+        index = pick_main_file(files, year=year)
+
+        if index is None and all(PurePosixPath(str(name).lower()).suffix for name, _ in files):
+            names = ", ".join(PurePosixPath(str(name)).name for name, _ in files[:3])
+            raise NoVideoFile(f"no video file among this torrent's {len(files)} files ({names})")
+
+        return await self.get_playback_link(torrent_id, file_index=index)
 
     async def get_episode_playback_link(
         self, torrent_id: str, season: int, episode: int

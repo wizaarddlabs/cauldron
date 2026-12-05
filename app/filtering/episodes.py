@@ -38,10 +38,49 @@ def _absolute_patterns(episode: int) -> list[re.Pattern]:
     ]
 
 
+# S02E01-E10, S02E01-10, S02E01 to E10. The end can't be followed by "p"/"i"
+# (S01E05-720p is one episode and a resolution, not a range).
+_EPISODE_RANGE = re.compile(
+    r"(?<![a-z0-9])s0*(\d{1,2})[ ._-]?e0*(\d{1,3})[ ._]*(?:-|~|to)[ ._]*e?0*(\d{1,3})(?![0-9pi])",
+    re.IGNORECASE,
+)
+
+# SxxEaa followed by another episode number: S01E08E09, S01E08-E09.
+_EPISODE_CHAIN = re.compile(
+    r"(?<![a-z0-9])s0*\d{1,2}[ ._-]?e\d{1,3}[ ._-]?-?e\d{1,3}(?![0-9])",
+    re.IGNORECASE,
+)
+
+
+def _ranges(title: str):
+    """(season, first, last) for each episode range the title names."""
+
+    for match in _EPISODE_RANGE.finditer(title):
+        season, first, last = (int(group) for group in match.groups())
+        if first < last <= first + 50:
+            yield season, first, last
+
+
+def is_multi_episode(title: str | None) -> bool:
+    """
+    True if the release names more than one episode (S01E08E09,
+    S02E01-E10): its files have to be picked per episode, like a pack's.
+    """
+
+    title = str(title or "")
+    return bool(_EPISODE_CHAIN.search(title)) or any(True for _ in _ranges(title))
+
+
 def title_matches_episode(title: str | None, season: int, episode: int) -> bool:
     title = str(title or "")
 
     if any(pattern.search(title) for pattern in _exact_patterns(season, episode)):
+        return True
+
+    if any(
+        range_season == season and first <= episode <= last
+        for range_season, first, last in _ranges(title)
+    ):
         return True
 
     # Absolute episode numbers only stand for season 1, and only when the name

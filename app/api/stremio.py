@@ -24,9 +24,9 @@ from app.api.playback_cache import (
 from app.api.stream_format import build_stream, cache_status_label
 from app.config import get_settings
 from app.config_store import load_config
-from app.debrid.base import EpisodeNotInPack
+from app.debrid.base import EpisodeNotInPack, NoVideoFile
 from app.debrid.factory import get_debrid_client
-from app.filtering.episodes import title_matches_episode
+from app.filtering.episodes import is_multi_episode, title_matches_episode
 from app.logging_utils import mask_config_id, redact_value
 from app.models import CacheStatus, DebridProvider
 from app.scrapers.aggregator import search_all
@@ -813,13 +813,17 @@ async def _stream(
                     provider_label=(
                         account.label if account and show_provider else None
                     ),
-                    # Season packs play the requested episode's file.
+                    # Season packs and multi-episode releases (S02E01-E10)
+                    # play the requested episode's file, not the largest.
                     episode=(
                         (int(media["season"]), int(media["episode"]))
                         if media["type"] == "series"
                         and media["season"] is not None
                         and media["episode"] is not None
-                        and is_season_pack(getattr(torrent, "title", ""))
+                        and (
+                            is_season_pack(getattr(torrent, "title", ""))
+                            or is_multi_episode(getattr(torrent, "title", ""))
+                        )
                         else None
                     ),
                     # Collections (trilogies, box sets) play this film's file.
@@ -1271,6 +1275,15 @@ async def _playback(
                     "Provider returned "
                     "no playback URL"
                 )
+
+            except NoVideoFile as exc:
+                # A fake release (often an .exe): never hand it to the player.
+                logger.warning("Refusing playback: %s", exc)
+
+                raise HTTPException(
+                    status_code=404,
+                    detail="This torrent has no video file",
+                ) from None
 
             except EpisodeNotInPack as exc:
                 # The files are listed; waiting won't add the episode.

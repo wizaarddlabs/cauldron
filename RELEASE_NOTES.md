@@ -1,3 +1,21 @@
+# Cauldron v1.0.2
+
+## Fixed
+
+- **The wrong episode played from multi-episode releases.** Releases named
+  with an episode range, such as `Show.S02E01-E10`, were taken for a single
+  episode: they were offered for the first and last episodes of the range
+  only, and playback ran the largest file in the torrent, usually another
+  episode. Ranges (`S02E01-E10`, `S02E01-10`, `S01E01 to E09`) and
+  multi-episode names (`S01E08E09`) now match every episode they cover, and
+  playback picks the requested episode's file, as for season packs. P2P skips
+  them, as it skips packs, since Stremio would play an arbitrary file.
+- **Fake releases with no video were played.** When none of a torrent's files
+  looked like a video, playback fell back to the provider's first file, so a
+  fake release carrying only an `.exe` was handed to the player. Playback now
+  refuses torrents whose files all have non-video extensions, and logs
+  `Refusing playback`. A video next to such a file still plays.
+
 # Cauldron v1.0.1
 
 ## New
