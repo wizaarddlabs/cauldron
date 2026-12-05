@@ -36,6 +36,18 @@ from app.season_packs import is_movie_collection, is_season_pack, pack_covers_se
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# Playback attempt (2 seconds apart) after which a torrent that is still
+# downloading on the provider is reported instead of waited on.
+_DOWNLOAD_CHECK_ATTEMPT = 2
+
+
+async def _download_status(debrid_client, torrent_id: str) -> str | None:
+    try:
+        return await debrid_client.download_status(torrent_id)
+    except Exception as exc:
+        logger.debug("Could not read download status: %s", type(exc).__name__)
+        return None
+
 
 def _apply_configured_filters(results, cfg, dropped: dict | None = None):
     """Apply the config's filters; ``dropped`` receives counts per filter."""
@@ -1325,6 +1337,27 @@ async def _playback(
                     attempt + 1,
                     exc,
                 )
+
+                # A cached torrent is ready within seconds. One still
+                # downloading won't be within the 30 seconds: say so now
+                # instead of holding the player for the full wait.
+                if attempt == _DOWNLOAD_CHECK_ATTEMPT:
+                    downloading = await _download_status(debrid_client, torrent_id)
+                    if downloading:
+                        logger.info(
+                            "Not cached: %s torrent %s is %s",
+                            provider_str,
+                            torrent_id,
+                            downloading,
+                        )
+                        stats.record_playback(provider_str, "downloading")
+                        raise HTTPException(
+                            status_code=503,
+                            detail=(
+                                f"Not cached on {provider_str} yet: {downloading}. "
+                                "Try again once it has finished downloading."
+                            ),
+                        ) from None
 
             if attempt < 14:
                 await asyncio.sleep(2)

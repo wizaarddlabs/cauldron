@@ -83,7 +83,7 @@
     <tr>
       <th>Provider</th><th class="num">Stream requests</th>
       <th class="num">Played</th><th class="num">Link reused</th><th class="num">Failed</th>
-      <th class="num">Fake refused</th><th class="num">Not in pack</th>
+      <th class="num">Still downloading</th><th class="num">Fake refused</th><th class="num">Not in pack</th>
     </tr>
     {% set plays = dict(playbacks) %}
     {% for provider, count in streams_by_provider %}
@@ -91,11 +91,12 @@
     <tr>
       <td>{{ provider }}</td><td class="num">{{ count }}</td>
       <td class="num">{{ p.get('resolved', 0) }}</td><td class="num">{{ p.get('cached', 0) }}</td>
-      <td class="num">{{ p.get('failed', 0) }}</td><td class="num">{{ p.get('refused', 0) }}</td>
+      <td class="num">{{ p.get('failed', 0) }}</td><td class="num">{{ p.get('downloading', 0) }}</td>
+      <td class="num">{{ p.get('refused', 0) }}</td>
       <td class="num">{{ p.get('not_in_pack', 0) }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="7" class="muted">None yet</td></tr>
+    <tr><td colspan="8" class="muted">None yet</td></tr>
     {% endfor %}
   </table>
   </div>

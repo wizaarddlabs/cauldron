@@ -206,7 +206,7 @@ class OffcloudClient(DebridClient):
             ]
 
         # Fallback for other response formats
-        files = data.get("files", []) if isinstance(data, dict) else []
+        files = (data.get("files") or []) if isinstance(data, dict) else []
         if not isinstance(files, list):
             return []
 

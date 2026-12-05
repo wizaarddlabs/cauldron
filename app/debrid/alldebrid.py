@@ -135,7 +135,7 @@ class AllDebridClient(DebridClient):
             # v4.1 structure: data.magnets.files for file list
             if data.get("status") == "success":
                 magnet = data.get("data", {}).get("magnets", {})
-                files = magnet.get("files", [])
+                files = magnet.get("files") or []
 
                 return _flatten(files)
             else:
