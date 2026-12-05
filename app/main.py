@@ -50,10 +50,10 @@ async def manifest():
         "version": settings.addon_version,
         "name": settings.addon_name,
         "description": DESCRIPTION,
-        "types": ["movie", "series"],
+        "types": ["movie", "series", "anime"],
         "catalogs": [],
         "resources": ["stream"],
-        "idPrefixes": ["tt"],
+        "idPrefixes": ["tt", "kitsu"],
         "background": f"{settings.addon_url}/static/cauldron.png",
         "logo": f"{settings.addon_url}/static/cauldron.png",
         # This manifest has no settings: Stremio offers "Configure" (the

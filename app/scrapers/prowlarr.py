@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
 
+from app import anime
 from app.config import get_settings
 from app.http_client import http_session
 from app.models import TorrentResult
@@ -127,6 +128,9 @@ class ProwlarrScraper(Scraper):
         episode: str | None,
         media_type: str | None,
     ) -> list[str]:
+        if media_type == anime.ANIME:
+            return anime.queries(query, int(episode) if episode is not None else None)
+
         if media_type == "series" and season is not None and episode is not None:
             try:
                 s, e = int(season), int(episode)
