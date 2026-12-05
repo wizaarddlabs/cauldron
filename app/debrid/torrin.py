@@ -443,7 +443,7 @@ class TorrinClient(DebridClient):
                 f"(status: {status})"
             )
 
-        links = data.get("links", [])
+        links = data.get("links") or []
 
         if not links:
             raise RuntimeError(

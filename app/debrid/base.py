@@ -112,6 +112,15 @@ class DebridClient(ABC):
         """Resolve a direct, unrestricted streaming/download link for a file."""
         raise NotImplementedError
 
+    async def download_status(self, torrent_id: str) -> str | None:
+        """
+        How far a torrent that isn't ready yet has got, such as
+        "downloading (37%)"; None when it has finished or the provider can't
+        tell. Lets playback stop waiting on a torrent that isn't cached.
+        """
+
+        return None
+
     async def find_existing(self, info_hash: str) -> str | None:
         """
         ID of a usable torrent with this hash already in the user's account,

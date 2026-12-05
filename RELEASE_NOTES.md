@@ -1,3 +1,16 @@
+# Cauldron v1.1.2
+
+## Fixed
+
+- **Uncached torrents no longer hang playback for 30 seconds.** Playing a
+  torrent that TorBox or Real-Debrid is still downloading used to wait the
+  full 30 seconds and fail with a cryptic error (`'NoneType' object is not
+  iterable` on TorBox). Cauldron now checks after a few seconds and answers
+  "Not cached on torbox yet: downloading (37%)". Cached torrents play as
+  before. The admin dashboard counts these as "Still downloading".
+- File lists a provider reports as empty (`null`) are handled on TorBox,
+  AllDebrid, Offcloud and Torrin.
+
 # Cauldron v1.1.1
 
 ## Changed

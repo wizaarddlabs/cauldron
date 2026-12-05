@@ -170,6 +170,20 @@ class RealDebridClient(DebridClient):
             )
 
 
+    async def download_status(self, torrent_id: str) -> str | None:
+        async with http_session(timeout=15) as client:
+            resp = await client.get(
+                f"{self._base}/torrents/info/{torrent_id}", headers=self._headers
+            )
+            resp.raise_for_status()
+            info = resp.json()
+
+        status = str(info.get("status") or "")
+        if status in ("", "downloaded", "waiting_files_selection"):
+            return None
+        progress = info.get("progress")
+        return f"{status} ({progress:.0f}%)" if isinstance(progress, int | float) else status
+
     async def playable_files(self, torrent_id: str) -> list[tuple[str, int | None]]:
         # links[] (what file_index counts) holds one entry per selected file.
         files = [f for f in await self.list_files(torrent_id) if isinstance(f, dict)]

@@ -90,7 +90,7 @@ def record_stream(config: str, media_type: str, providers: list[str]) -> None:
 
 
 def record_playback(provider: str, outcome: str) -> None:
-    """outcome: resolved, cached, failed, refused (no video) or not_in_pack."""
+    """outcome: resolved, cached, failed, downloading, refused (no video) or not_in_pack."""
 
     with _lock:
         playbacks[provider][outcome] += 1

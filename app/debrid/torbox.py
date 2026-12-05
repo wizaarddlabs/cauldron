@@ -119,18 +119,33 @@ class TorBoxClient(DebridClient):
 
         return None
 
-    async def list_files(self, torrent_id: str) -> list[dict]:
+    async def _torrent(self, torrent_id: str) -> dict:
         url = f"{self._base}/torrents/mylist"
         async with http_session(timeout=15) as client:
             resp = await client.get(
                 url, headers=self._headers, params={"id": torrent_id, "bypass_cache": "true"}
             )
             resp.raise_for_status()
-            data = resp.json()
-            item = data.get("data")
-            if isinstance(item, list):
-                item = item[0] if item else {}
-            return (item or {}).get("files", [])
+            item = resp.json().get("data")
+        if isinstance(item, list):
+            item = item[0] if item else {}
+        return item if isinstance(item, dict) else {}
+
+    async def list_files(self, torrent_id: str) -> list[dict]:
+        # "files" is null until TorBox has the torrent's metadata.
+        return (await self._torrent(torrent_id)).get("files") or []
+
+    async def download_status(self, torrent_id: str) -> str | None:
+        item = await self._torrent(torrent_id)
+        if not item or item.get("download_finished") or item.get("download_present"):
+            return None
+
+        state = str(item.get("download_state") or "downloading")
+        progress = item.get("progress")
+        if isinstance(progress, int | float):
+            percent = progress * 100 if progress <= 1 else progress
+            return f"{state} ({percent:.0f}%)"
+        return state
 
     async def get_playback_link(
         self, torrent_id: str, file_index: int | None = None
