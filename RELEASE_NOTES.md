@@ -1,3 +1,33 @@
+# Cauldron v1.1.0
+
+## New
+
+- **Anime catalogs work.** Stremio anime catalogs such as Anime Kitsu name
+  shows by Kitsu ID (`kitsu:46474:5`), which Cauldron didn't accept, so
+  anyone browsing anime that way saw no Cauldron streams. Cauldron now looks
+  Kitsu IDs up on Kitsu's API and searches for the episode under every title
+  Kitsu lists (English, romaji, abbreviations), with anime-style queries
+  (`Sousou no Frieren 05`) on Nyaa, the public sites and Prowlarr, and the
+  Kitsu ID on Comet.
+  - Releases match however anime groups name them:
+    `[SubsPlease] Sousou no Frieren - 05 (1080p)`, `Frieren S01E05`,
+    `[Erai-raws] Shingeki no Kyojin Season 2 - 05`.
+  - Kitsu lists each season as its own show. For a "Season 2" entry, only
+    releases naming season 2 match, so a first-season `- 05` isn't offered.
+  - Season packs and batches play the requested episode's file, including
+    files named `Show - 05.mkv`.
+- **Admin dashboard at `/admin`.** Set `ADMIN_PASSWORD` to turn it on; the
+  browser asks for the password. It shows saved and active configs, stream
+  requests per hour and by content type, playback outcomes per debrid
+  provider, each source's health and speed, search-cache hit rate, and the
+  fake-torrent list with an unblock button. Without `ADMIN_PASSWORD`,
+  `/admin` doesn't exist. Ten wrong passwords lock an IP out for 15 minutes.
+
+## Fixed
+
+- The addon manifest declared an ID prefix (`k2`) that nothing handled. It
+  now declares `kitsu`, and the `anime` content type.
+
 # Cauldron v1.0.3
 
 ## Improved

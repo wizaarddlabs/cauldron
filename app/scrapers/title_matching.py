@@ -7,6 +7,7 @@ import logging
 import re
 import unicodedata
 
+from app import anime
 from app.filtering.matchers import NON_LANGUAGE_TAGS, detect_languages
 from app.models import TorrentResult
 from app.season_packs import pack_covers_season
@@ -613,6 +614,32 @@ def _title_matches_series(
     return True
 
 
+def _title_matches_anime(requested_title: str, release: str) -> bool:
+    """
+    The release (without its leading [Group] tags) starts with the title,
+    followed by nothing, an episode or season marker, or release details;
+    not by more words of a different title.
+    """
+
+    requested = _clean_title_tokens(requested_title)
+    tokens = _title_tokens(release)
+
+    if not requested or tokens[: len(requested)] != requested:
+        return False
+
+    rest = tokens[len(requested):]
+    if not rest:
+        return True
+
+    following = rest[0]
+    return bool(
+        re.fullmatch(r"\d{1,4}(?:v\d)?|s\d{1,2}(?:e\d{1,4})?|e\d{1,4}|\d{1,2}(?:st|nd|rd|th)", following)
+        or following in {"season", "episode", "ep", "batch", "complete"}
+        or following in _RELEASE_NOISE
+        or re.fullmatch(r"\d{3,4}p", following)
+    )
+
+
 # ---------------------------------------------------------
 # RESULT FILTERING
 # ---------------------------------------------------------
@@ -737,6 +764,29 @@ def result_matches_request(
         return False
 
     titles = _candidate_titles(query, aliases)
+
+    # -----------------------------------------------------
+    # ANIME (Kitsu IDs)
+    # -----------------------------------------------------
+
+    if media_type == anime.ANIME:
+        release = anime.strip_group_tags(result_title)
+
+        if not any(_title_matches_anime(title, release) for title in titles):
+            logger.debug("TITLE FILTER REJECT [anime]: %r -> %r", query, result_title)
+            return False
+
+        if season is None or episode is None:
+            return True
+
+        if anime.episode_matches(release, int(season), int(episode)):
+            return True
+
+        if pack_covers_season(release, season):
+            return True
+
+        logger.debug("EPISODE FILTER REJECT [anime]: E%s -> %r", episode, result_title)
+        return False
 
     # -----------------------------------------------------
     # SERIES

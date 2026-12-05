@@ -130,6 +130,8 @@ def _episode_file_patterns(season: int, episode: int) -> list[re.Pattern]:
     loose = [
         # Episode 5, Ep05, E05 (inside a single-season pack)
         rf"(?<![a-z0-9])(?:episode|ep|e)[ ._-]?0*{episode}(?!\d)",
+        # Anime: "[Group] Show - 05 (1080p).mkv", "Show - 05v2.mkv"
+        rf"\s-\s0*{episode}(?:v\d)?(?=\s|\[|\(|\.|$)",
     ]
     return [re.compile(p, re.IGNORECASE) for p in exact], [
         re.compile(p, re.IGNORECASE) for p in loose

@@ -18,6 +18,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       ADDON_URL: ${ADDON_URL:-http://localhost:8000}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       BITSEARCH_ENABLED: ${BITSEARCH_ENABLED:-true}

@@ -17,6 +17,7 @@ import logging
 from collections.abc import Coroutine
 from typing import Any
 
+from app import anime
 from app.config import get_settings
 from app.models import TorrentResult
 from app.scrapers import source_health
@@ -143,7 +144,8 @@ class PublicScraper(
             ("bitsearch", settings.bitsearch_enabled, lambda: self._search_bitsearch(queries[0])),
             (
                 "zilean",
-                settings.zilean_enabled and bool(imdb_id),
+                # Zilean looks titles up by IMDb ID only.
+                settings.zilean_enabled and str(imdb_id or "").startswith("tt"),
                 lambda: self._search_zilean(imdb_id, season, episode),
             ),
             (
@@ -197,6 +199,9 @@ class PublicScraper(
         media_type: str | None = None,
     ) -> list[str]:
         """Build multiple query variations for better results."""
+
+        if media_type == anime.ANIME:
+            return anime.queries(query, int(episode) if episode is not None else None)
 
         queries = [query]
 

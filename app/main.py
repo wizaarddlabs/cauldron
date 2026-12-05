@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.admin import router as admin_router
 from app.api.routes import router as api_router
 from app.api.stremio import router as stremio_router
 from app.cache.store import get_cache_backend_status, get_cache_stats
@@ -50,10 +51,10 @@ async def manifest():
         "version": settings.addon_version,
         "name": settings.addon_name,
         "description": DESCRIPTION,
-        "types": ["movie", "series"],
+        "types": ["movie", "series", "anime"],
         "catalogs": [],
         "resources": ["stream"],
-        "idPrefixes": ["tt"],
+        "idPrefixes": ["tt", "kitsu"],
         "background": f"{settings.addon_url}/static/cauldron.png",
         "logo": f"{settings.addon_url}/static/cauldron.png",
         # This manifest has no settings: Stremio offers "Configure" (the
@@ -113,6 +114,7 @@ app.add_middleware(
 # ROUTES
 # ==================================================
 
+app.include_router(admin_router)
 app.include_router(web_router)
 app.include_router(api_router)
 app.include_router(stremio_router)

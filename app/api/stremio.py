@@ -4,7 +4,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app import blocklist
+from app import anime, blocklist, stats
 from app.api.debrid_accounts import (
     PROVIDER_LABELS,
     STREAM_MODE_BEST,
@@ -383,6 +383,7 @@ async def _stream(
     if type not in (
         "movie",
         "series",
+        anime.ANIME,
     ):
         raise HTTPException(
             status_code=400,
@@ -394,23 +395,25 @@ async def _stream(
     # -----------------------------------------------------
 
     try:
-        media = await resolve_media(
-            type,
-            id,
+        media = (
+            # Anime catalogs (Anime Kitsu) send Kitsu IDs, for any type.
+            await anime.resolve_kitsu(id)
+            if id.startswith("kitsu:")
+            else await resolve_media(type, id)
         )
     except HTTPException as exc:
         if exc.status_code != 404:
             raise
         # Cinemeta has no title yet (new or obscure titles): nothing to
         # search for, so answer with no streams instead of a 404.
-        logger.warning("No Cinemeta title for %s %s; returning no streams", type, id)
+        logger.warning("No title for %s %s; returning no streams", type, id)
         return {"streams": []}
 
     if not media.get("exists", True):
         # Clients that step through episode numbers ask for episodes far past
         # the end of a season; searching for them only loads every source.
         logger.info(
-            "No such episode: %s S%sE%s is past the end of what Cinemeta lists",
+            "No such episode: %s S%sE%s is past the end of what the catalog lists",
             media["title"],
             media["season"],
             media["episode"],
@@ -451,6 +454,8 @@ async def _stream(
             DebridAccount(provider_str, api_key, client)
         )
 
+    stats.record_stream(config, media["type"], [account.provider for account in accounts])
+
     if accounts:
         logger.info(
             "Using debrid providers: %s",
@@ -479,7 +484,7 @@ async def _stream(
     # holds enough to reply early.
     episode_filter = None
     if (
-        media["type"] == "series"
+        media["type"] in ("series", anime.ANIME)
         and media["season"] is not None
         and media["episode"] is not None
     ):
@@ -490,9 +495,13 @@ async def _stream(
         # playback then picks the episode's file out of the pack.
         allow_packs = bool(cfg.get("allow_season_packs", False))
 
+        matches_episode = (
+            anime.episode_matches if media["type"] == anime.ANIME else title_matches_episode
+        )
+
         def episode_filter(torrent) -> bool:
             title = getattr(torrent, "title", "")
-            return title_matches_episode(title, season, episode) or (
+            return matches_episode(title, season, episode) or (
                 allow_packs and pack_covers_season(title, season)
             )
 
@@ -824,7 +833,7 @@ async def _stream(
                     # play the requested episode's file, not the largest.
                     episode=(
                         (int(media["season"]), int(media["episode"]))
-                        if media["type"] == "series"
+                        if media["type"] in ("series", anime.ANIME)
                         and media["season"] is not None
                         and media["episode"] is not None
                         and (
@@ -1065,6 +1074,7 @@ async def _playback(
         logger.info(
             "PLAYBACK CACHE HIT"
         )
+        stats.record_playback(provider_str, "cached")
 
         logger.info(
             "Provider: %s",
@@ -1206,6 +1216,7 @@ async def _playback(
                 provider_str,
                 redact_value(exc, api_key),
             )
+            stats.record_playback(provider_str, "failed")
 
             raise HTTPException(
                 status_code=502,
@@ -1243,6 +1254,7 @@ async def _playback(
                     logger.info(
                         "PLAYBACK RESOLVED"
                     )
+                    stats.record_playback(provider_str, "resolved")
 
                     logger.info(
                         "Provider: %s",
@@ -1286,6 +1298,7 @@ async def _playback(
             except NoVideoFile as exc:
                 # A fake release (often an .exe): never hand it to the player.
                 logger.warning("Refusing playback: %s", exc)
+                stats.record_playback(provider_str, "refused")
                 blocklist.add(info_hash, str(exc))
 
                 raise HTTPException(
@@ -1296,6 +1309,7 @@ async def _playback(
             except EpisodeNotInPack as exc:
                 # The files are listed; waiting won't add the episode.
                 logger.warning("Season pack playback: %s", exc)
+                stats.record_playback(provider_str, "not_in_pack")
 
                 raise HTTPException(
                     status_code=404,
@@ -1320,6 +1334,7 @@ async def _playback(
             "after 30 seconds: %s",
             last_error,
         )
+        stats.record_playback(provider_str, "failed")
 
         raise HTTPException(
             status_code=504,

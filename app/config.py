@@ -25,6 +25,11 @@ class Settings(BaseSettings):
         default=None,
         description="Required to change shared ranking preferences",
     )
+    admin_password: str | None = Field(
+        default=None,
+        description="Password for the /admin dashboard; unset turns it off",
+    )
+    kitsu_api_base: str = "https://kitsu.app/api/edge"
 
     # --- Debrid provider API bases (rarely need changing) ---
     realdebrid_api_base: str = "https://api.real-debrid.com/rest/1.0"

@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote, unquote
 
+from app import anime
 from app.config import get_settings
 from app.http_client import http_session
 from app.models import TorrentResult
@@ -78,10 +79,18 @@ class CometScraper(Scraper):
 
         imdb_id = str(imdb_id).strip()
 
-        if not imdb_id.startswith("tt"):
+        if media_type == anime.ANIME and imdb_id.startswith("kitsu:"):
+            # Comet looks anime up by Kitsu ID: kitsu:<id>:<episode>.
+            endpoint = (
+                f"{self.base_url}/stream/series/{imdb_id}:{int(episode)}.json"
+                if episode is not None
+                else f"{self.base_url}/stream/movie/{imdb_id}.json"
+            )
+
+        elif not imdb_id.startswith("tt"):
             return []
 
-        if media_type == "series":
+        elif media_type == "series":
             if season is None or episode is None:
                 return []
 

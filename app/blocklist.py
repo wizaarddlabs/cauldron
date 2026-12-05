@@ -76,3 +76,37 @@ def reset() -> None:
     global _blocked
     with _lock:
         _blocked = None
+
+
+def entries() -> list[dict]:
+    """Every recorded fake, newest first, for the admin dashboard."""
+
+    try:
+        with _connect() as conn:
+            rows = conn.execute(
+                "SELECT hash, added, reason FROM fake_torrents ORDER BY added DESC"
+            ).fetchall()
+    except Exception as exc:
+        logger.warning("Fake-torrent list unavailable: %s", exc)
+        return []
+
+    return [{"hash": h, "added": added, "reason": reason} for h, added, reason in rows]
+
+
+def remove(info_hash: str) -> bool:
+    """Unblock a torrent. True if it was on the list."""
+
+    info_hash = str(info_hash or "").strip().lower()
+    blocked = _load()
+
+    try:
+        with _lock, _connect() as conn:
+            removed = conn.execute(
+                "DELETE FROM fake_torrents WHERE hash = ?", (info_hash,)
+            ).rowcount
+    except Exception as exc:
+        logger.warning("Could not unblock %s: %s", info_hash, exc)
+        return False
+
+    blocked.discard(info_hash)
+    return bool(removed)
