@@ -2,6 +2,7 @@
 
 **A modular, open-source torrent & debrid aggregation engine for Stremio.**
 
+[![Join the Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/4VCWA3GnE)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Cauldron-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/wizaardd)
 
 Cauldron searches multiple torrent sources, validates results against the requested movie or series, checks cache availability where supported, ranks results according to user preferences, and resolves selected torrents through a configured debrid provider.
