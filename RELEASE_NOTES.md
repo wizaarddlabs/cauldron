@@ -1,3 +1,11 @@
+# Cauldron v1.1.4
+
+## Added
+
+- **Discord community.** Join at https://discord.gg/4VCWA3GnE for help and
+  release announcements. The link is in the README and in the footer of the
+  settings page.
+
 # Cauldron v1.1.3
 
 ## Changed
