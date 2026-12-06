@@ -116,6 +116,15 @@ _VIDEO_EXTENSIONS = {
     ".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg",
 }
 
+
+
+def may_be_video(name: str) -> bool:
+    """False for a file name whose extension shows it isn't a video (.nfo, .jpg)."""
+
+    suffix = PurePosixPath(str(name or "").replace("\\", "/").lower()).suffix
+    return not suffix or suffix in _VIDEO_EXTENSIONS
+
+
 _SAMPLE = re.compile(r"(?<![a-z])(?:sample|trailer|extras?|featurettes?)(?![a-z])", re.IGNORECASE)
 
 

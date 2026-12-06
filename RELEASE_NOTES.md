@@ -1,3 +1,12 @@
+# Cauldron v1.1.3
+
+## Changed
+
+- **Faster Offcloud playback.** Starting a stream on Offcloud no longer looks
+  up the size of every file in the torrent, only of files that may be the
+  video: .nfo, .txt and image files are skipped.
+- Dependencies updated: cryptography 51.0.0 and rapidfuzz 3.14.7.
+
 # Cauldron v1.1.2
 
 ## Fixed
