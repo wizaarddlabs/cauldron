@@ -79,3 +79,32 @@ async def test_get_playback_link_rejects_invalid_file_index(monkeypatch):
 
     with pytest.raises(ValueError, match="Invalid Offcloud file index"):
         await client.get_playback_link("request", file_index=1)
+
+
+@pytest.mark.asyncio
+async def test_list_files_skips_size_lookups_for_non_video_files(monkeypatch):
+    file_urls = [
+        "https://cdn.example/Torrent%20Downloaded%20From%20site.txt",
+        "https://cdn.example/Movie%202024%201080p.mkv",
+        "https://cdn.example/Movie%202024%201080p.jpg",
+        "https://cdn.example/Movie%202024%201080p.mkv.nfo",
+        "https://cdn.example/no-extension",
+    ]
+    clients = []
+
+    def make_client(**kwargs):
+        client = FakeAsyncClient(
+            response_data=file_urls,
+            sizes={file_urls[1]: 900, file_urls[4]: 5},
+        )
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(offcloud, "http_session", make_client)
+    monkeypatch.setattr(offcloud.settings, "offcloud_fetch_sizes", True)
+    offcloud._size_cache.clear()
+
+    files = await OffcloudClient("key").list_files("request")
+
+    assert [file["size"] for file in files] == [0, 900, 0, 0, 5]
+    assert sorted(clients[1].head_calls) == sorted([file_urls[1], file_urls[4]])

@@ -13,6 +13,7 @@ IMPORTANT:
 import asyncio
 import logging
 import time
+from urllib.parse import unquote
 
 import httpx
 
@@ -20,12 +21,17 @@ from app.config import get_settings
 from app.debrid.base import DebridClient
 from app.http_client import HttpSession, http_session
 from app.models import CacheStatus, ResolveResponse
+from app.season_packs import may_be_video
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
 
 # Simple in-memory cache for file sizes to avoid repeated HEAD requests
 _size_cache: dict[str, tuple[int, float]] = {}
+
+
+async def _no_size() -> int:
+    return 0
 
 
 class OffcloudClient(DebridClient):
@@ -181,13 +187,13 @@ class OffcloudClient(DebridClient):
             semaphore = asyncio.Semaphore(8)
 
             async with http_session(timeout=10) as client:
+                # Sizes only matter for picking the main video, so .nfo,
+                # .txt and image files aren't looked up.
                 sizes = await asyncio.gather(
                     *(
-                        self._fetch_file_size(
-                            file_url,
-                            client,
-                            semaphore,
-                        )
+                        self._fetch_file_size(file_url, client, semaphore)
+                        if may_be_video(unquote(file_url.rsplit("/", 1)[-1]))
+                        else _no_size()
                         for file_url in file_urls
                     )
                 )
