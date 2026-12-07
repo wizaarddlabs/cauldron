@@ -1,3 +1,14 @@
+# Cauldron v1.1.8
+
+## Fixed
+
+- **P2P streams now load.** Cauldron listed a torrent's magnet link as its
+  peer source, a format Stremio doesn't accept. Stremio only uses the
+  sources a stream lists, so the torrent never found any peers and stayed on
+  "loading". P2P streams now list the torrent's DHT and trackers in Stremio's
+  own format, plus a few well-known public trackers so torrents without any
+  trackers still connect quickly.
+
 # Cauldron v1.1.7
 
 ## Fixed
