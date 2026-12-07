@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from pathlib import PurePosixPath
 
 from app.models import CacheStatus, ResolveResponse
-from app.season_packs import pick_episode_file, pick_main_file
+from app.season_packs import names_an_episode, pick_episode_file, pick_main_file, video_files
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,11 @@ class DebridClient(ABC):
     async def get_episode_playback_link(
         self, torrent_id: str, season: int, episode: int
     ) -> ResolveResponse:
-        """Playback link for one episode's file inside a season pack."""
+        """
+        Playback link for one episode's file: inside a season pack, or a
+        torrent named after one episode that may still be a pack. A torrent
+        with a single video plays it whatever its file is called.
+        """
 
         files = await self.playable_files(torrent_id)
 
@@ -177,6 +181,14 @@ class DebridClient(ABC):
             raise RuntimeError("Torrent files not listed yet (still adding?)")
 
         index = pick_episode_file(files, season, episode)
+
+        if index is None:
+            # A single-episode torrent whose file isn't named after any
+            # episode ("video.mkv"): its only video is the episode. One named
+            # after another episode is the wrong torrent, never played.
+            videos = video_files(files)
+            if len(videos) == 1 and not names_an_episode(files[videos[0]][0]):
+                index = videos[0]
 
         if index is None:
             raise EpisodeNotInPack(

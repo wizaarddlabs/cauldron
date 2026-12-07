@@ -75,7 +75,7 @@ def test_multi_episode_release_plays_the_requested_episode(monkeypatch):
     )
 
     assert any(u.endswith(f"{'a' * 40}?season=2&episode=1") for u in urls)
-    assert any(u.endswith("b" * 40) for u in urls)
+    assert any(u.endswith(f"{'b' * 40}?season=2&episode=1") for u in urls)
 
 
 def test_p2p_skips_multi_episode_releases(monkeypatch):
