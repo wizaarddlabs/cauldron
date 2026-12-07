@@ -1,3 +1,14 @@
+# Cauldron v1.1.7
+
+## Fixed
+
+- **P2P streams play the right episode too.** Comet and MediaFusion say
+  which file in a torrent each stream is for. Cauldron now passes that on to
+  Stremio, so a complete-series pack listed as "Fringe.S02E20.1080p.mkv"
+  plays S02E20 instead of the largest file (the pilot). Without debrid,
+  season packs from these sources now show up too, since the file to play is
+  known.
+
 # Cauldron v1.1.6
 
 ## Fixed

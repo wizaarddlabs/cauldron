@@ -21,3 +21,16 @@ class Scraper(ABC):
         Must return quickly-parseable results with a valid info_hash.
         """
         raise NotImplementedError
+
+
+def stream_file_idx(stream: dict) -> int | None:
+    """The stream's fileIdx (which file of the torrent it plays), if valid."""
+
+    value = stream.get("fileIdx")
+    if isinstance(value, bool):
+        return None
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return None
+    return value if 0 <= value < 100_000 else None

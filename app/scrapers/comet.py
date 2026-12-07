@@ -20,7 +20,7 @@ from app import anime
 from app.config import get_settings
 from app.http_client import http_session
 from app.models import TorrentResult
-from app.scrapers.base import Scraper
+from app.scrapers.base import Scraper, stream_file_idx
 
 settings = get_settings()
 
@@ -209,6 +209,7 @@ class CometScraper(Scraper):
                     quality=quality,
                     codec=codec,
                     published_at=None,
+                    file_idx=stream_file_idx(stream),
                 )
             )
 

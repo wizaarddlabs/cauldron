@@ -24,6 +24,10 @@ class TorrentResult(BaseModel):
         default=False,
         description="From a private tracker: only playable through debrid caches, never P2P",
     )
+    file_idx: int | None = Field(
+        default=None,
+        description="Index of the requested file inside the torrent (Comet/MediaFusion fileIdx)",
+    )
 
 
 class DebridProvider(str, Enum):

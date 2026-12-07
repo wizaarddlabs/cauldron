@@ -378,7 +378,13 @@ def _filter_and_merge(
 
         # Keep the result with more seeders.
         if (getattr(result, "seeders", None) or 0) > (getattr(existing, "seeders", None) or 0):
-            merged[unique_key] = result
+            merged[unique_key], result, existing = result, existing, result
+
+        # Keep the file index (which file of a pack is this episode) whichever
+        # copy won: P2P needs it to play the right file.
+        kept = merged[unique_key]
+        if getattr(kept, "file_idx", None) is None and getattr(result, "file_idx", None) is not None:
+            kept.file_idx = result.file_idx
 
     return list(merged.values())
 
