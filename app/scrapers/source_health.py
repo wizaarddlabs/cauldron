@@ -22,6 +22,8 @@ COOLDOWN_FORBIDDEN = 15 * 60      # 403: blocked; unlikely to clear quickly
 COOLDOWN_RATE_LIMITED = 5 * 60    # 429 without a usable Retry-After
 MAX_RETRY_AFTER = 15 * 60         # cap on a site's own Retry-After
 MAX_COOLDOWN = 60 * 60            # cap once repeated refusals double the pause
+COOLDOWN_UNREACHABLE = 5 * 60     # site down: timeouts or Cloudflare 52x
+UNREACHABLE_STRIKES = 2           # failures in a row before pausing a site that's down
 
 # Least time between two requests to a source, shared by every search. A site
 # that rate-limits per IP sees one client however many users search at once.
@@ -32,6 +34,10 @@ MIN_INTERVAL = {
 _paused_until: dict[str, float] = {}
 _strikes: dict[str, int] = {}     # refusals in a row, reset by a success
 _last_request: dict[str, float] = {}
+_unreachable: dict[str, int] = {}  # timeouts / 52x in a row, reset by an answer
+
+# Cloudflare's "origin unreachable" family: the site itself is down.
+_ORIGIN_DOWN = {520, 521, 522, 523, 524}
 
 
 class SourceCoolingDown(RuntimeError):
@@ -85,7 +91,13 @@ def _retry_after(value: str | None) -> float | None:
 
 
 def record_response(source: str, status_code: int, retry_after: str | None = None) -> None:
-    """Note a response from ``source``; pauses it on 403 / 429."""
+    """Note a response from ``source``; pauses it on 403 / 429 / 52x."""
+
+    if status_code in _ORIGIN_DOWN:
+        record_unreachable(source, f"HTTP {status_code}")
+        return
+
+    _unreachable.pop(source, None)
 
     if status_code < 400:
         _strikes.pop(source, None)
@@ -120,8 +132,31 @@ def record_response(source: str, status_code: int, retry_after: str | None = Non
         )
 
 
+def record_unreachable(source: str, reason: str) -> None:
+    """
+    Note that ``source`` didn't answer (timeout, connection failure or a
+    Cloudflare 52x). A site that fails twice in a row is paused for a few
+    minutes, so searches stop waiting on a site that is down.
+    """
+
+    count = _unreachable.get(source, 0) + 1
+    _unreachable[source] = count
+    if count < UNREACHABLE_STRIKES or not is_available(source):
+        return
+
+    _unreachable.pop(source, None)
+    _paused_until[source] = time.monotonic() + COOLDOWN_UNREACHABLE
+    logger.warning(
+        "Pausing source %s for %d min: not answering (%s)",
+        source,
+        COOLDOWN_UNREACHABLE // 60,
+        reason,
+    )
+
+
 def reset() -> None:
     """Clear every cooldown (tests)."""
+    _unreachable.clear()
     _paused_until.clear()
     _strikes.clear()
     _last_request.clear()
