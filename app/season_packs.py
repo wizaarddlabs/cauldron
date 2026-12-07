@@ -125,6 +125,15 @@ def may_be_video(name: str) -> bool:
     return not suffix or suffix in _VIDEO_EXTENSIONS
 
 
+_SUBTITLE_DIR = re.compile(r"^(?:subs?|subtitles?|subtitulos|legendas)$", re.IGNORECASE)
+
+
+def _in_subtitle_folder(path: str) -> bool:
+    """True for a file inside a Subs/Subtitles folder: never the main video."""
+
+    return any(_SUBTITLE_DIR.match(part) for part in PurePosixPath(path).parts[:-1])
+
+
 _SAMPLE = re.compile(r"(?<![a-z])(?:sample|trailer|extras?|featurettes?)(?![a-z])", re.IGNORECASE)
 
 
@@ -169,7 +178,11 @@ def pick_episode_file(
 
     def is_candidate(name: str) -> bool:
         suffix = PurePosixPath(name.lower()).suffix
-        return (not suffix or suffix in _VIDEO_EXTENSIONS) and not _SAMPLE.search(name)
+        return (
+            (not suffix or suffix in _VIDEO_EXTENSIONS)
+            and not _SAMPLE.search(name)
+            and not _in_subtitle_folder(name)
+        )
 
     def other_season(path: str) -> bool:
         # A bare "E05" only counts when the path doesn't name another season.
@@ -238,7 +251,7 @@ def pick_main_file(
         if PurePosixPath(path.lower()).suffix not in _VIDEO_EXTENSIONS:
             continue
         basename = PurePosixPath(path).name
-        if _SAMPLE.search(basename):
+        if _SAMPLE.search(basename) or _in_subtitle_folder(path):
             continue
 
         year_match = 1 if wanted and wanted in _YEAR.findall(basename) else 0
