@@ -46,6 +46,7 @@ def build_stream(
     provider: str | None = None,
     provider_label: str | None = None,
     episode: tuple[int, int] | None = None,
+    play_episode: tuple[int, int] | None = None,
     movie_year: int | None = None,
 ) -> dict | None:
     """
@@ -62,6 +63,11 @@ def build_stream(
     ``episode`` (season, episode) marks a season pack: playback then picks
     that episode's file from the pack. Packs need a debrid provider for
     that, so P2P gets no stream for them.
+
+    ``play_episode`` (season, episode) is the episode being watched, for any
+    series stream: playback plays that episode's file even when the torrent
+    turns out to hold more than its name says (scrapers such as Comet name a
+    complete-series pack after the one episode file in it).
 
     ``movie_year`` marks a multi-film collection: playback then plays the
     film from that year rather than the collection's largest file.
@@ -250,8 +256,9 @@ def build_stream(
             else f"{base_url}/{config}/playback/{info_hash}"
         )
 
-        if episode is not None:
-            stream_url += f"?season={episode[0]}&episode={episode[1]}"
+        wanted = episode or play_episode
+        if wanted is not None:
+            stream_url += f"?season={wanted[0]}&episode={wanted[1]}"
         elif movie_year is not None:
             stream_url += f"?year={movie_year}"
 

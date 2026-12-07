@@ -854,6 +854,16 @@ async def _stream(
                         )
                         else None
                     ),
+                    # Every series stream names its episode, so playback
+                    # picks that file even from a pack named after one
+                    # episode (Comet lists pack files by file name).
+                    play_episode=(
+                        (int(media["season"]), int(media["episode"]))
+                        if media["type"] in ("series", anime.ANIME)
+                        and media["season"] is not None
+                        and media["episode"] is not None
+                        else None
+                    ),
                     # Collections (trilogies, box sets) play this film's file.
                     movie_year=(
                         movie_year

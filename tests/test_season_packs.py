@@ -222,7 +222,9 @@ def test_stream_endpoint_includes_packs_only_when_allowed(monkeypatch, allow):
     streams = TestClient(app).get(f"/{CONFIG_ID}/stream/series/tt1:3:5.json").json()["streams"]
     urls = [s["url"] for s in streams]
 
-    assert any(u.endswith("e" * 40) for u in urls)
+    # Single-episode releases name the episode too (Comet lists pack files
+    # under the episode's file name).
+    assert any(u.endswith(f"{'e' * 40}?season=3&episode=5") for u in urls)
     assert any(u.endswith(f"{'d' * 40}?season=3&episode=5") for u in urls) is allow
 
 

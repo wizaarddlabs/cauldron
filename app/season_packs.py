@@ -214,6 +214,26 @@ def pick_episode_file(
     return None
 
 
+def names_an_episode(path: str) -> bool:
+    """True if a file name carries an episode marker (S03E05, 3x05)."""
+
+    return bool(_EPISODE_MARKER.search(PurePosixPath(str(path or "").replace("\\", "/")).name))
+
+
+def video_files(files: list[tuple[str, int | None]]) -> list[int]:
+    """Indexes of the files that are playable videos (no samples, extras or Subs folders)."""
+
+    found = []
+    for index, (name, _size) in enumerate(files):
+        path = str(name or "").replace("\\", "/")
+        if PurePosixPath(path.lower()).suffix not in _VIDEO_EXTENSIONS:
+            continue
+        if _SAMPLE.search(PurePosixPath(path).name) or _in_subtitle_folder(path):
+            continue
+        found.append(index)
+    return found
+
+
 _COLLECTION = re.compile(
     r"(?<![a-z])(?:trilogy|duology|tetralogy|quadrilogy|pentalogy|hexalogy|"
     r"collection|anthology|saga|franchise|box[ ._-]?set|complete[ ._-]?series)(?![a-z])",

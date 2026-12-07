@@ -1,3 +1,17 @@
+# Cauldron v1.1.6
+
+## Fixed
+
+- **Episodes from Comet no longer play the wrong file.** Comet lists the
+  files inside a pack by file name, so a complete-series pack can show up as
+  "Fringe.S02E20.1080p.mkv". Cauldron treated it as a single episode and
+  played the largest file, usually the pilot. Every series stream now tells
+  playback which episode to play, and playback picks that episode's file
+  from whatever the torrent holds.
+- A single-episode torrent whose video isn't named after the episode
+  ("video.mkv") still plays. One whose only video is a different episode is
+  refused instead of played.
+
 # Cauldron v1.1.5
 
 ## Fixed
