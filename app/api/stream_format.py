@@ -61,8 +61,8 @@ def build_stream(
     stream so users can tell them apart.
 
     ``episode`` (season, episode) marks a season pack: playback then picks
-    that episode's file from the pack. Packs need a debrid provider for
-    that, so P2P gets no stream for them.
+    that episode's file from the pack. P2P gets a pack stream only when the
+    scraper gave the file's index (``torrent.file_idx``).
 
     ``play_episode`` (season, episode) is the episode being watched, for any
     series stream: playback plays that episode's file even when the torrent
@@ -73,7 +73,12 @@ def build_stream(
     film from that year rather than the collection's largest file.
     """
 
-    if episode is not None and not has_debrid:
+    file_idx = getattr(torrent, "file_idx", None)
+    if not isinstance(file_idx, int) or isinstance(file_idx, bool):
+        file_idx = None
+
+    # P2P plays a pack's episode only when the scraper said which file it is.
+    if episode is not None and not has_debrid and file_idx is None:
         return None
 
     # Private-tracker torrents can only come from a debrid cache: without the
@@ -311,6 +316,9 @@ def build_stream(
                 title_parts
             ),
             "infoHash": info_hash,
+            # Which file to play: without it Stremio plays the largest, which
+            # in a pack listed under an episode's name is another episode.
+            **({"fileIdx": file_idx} if file_idx is not None else {}),
             "sources": (
                 [magnet]
                 if magnet
