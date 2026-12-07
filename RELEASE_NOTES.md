@@ -1,3 +1,23 @@
+# Cauldron v1.2.1
+
+## Fixed
+
+- **Sites that are down are paused, not waited on.** A public site that
+  times out, can't be reached, or answers with a Cloudflare 52x error
+  ("origin unreachable", e.g. IlCorsaroNero's 522) twice in a row is now
+  skipped for 5 minutes, like sites that refuse requests. Searches no longer
+  spend seconds on a site that is down every time.
+- **Movie links with an episode number no longer fail.** Some clients ask for
+  a movie as "tt0087056:1:1"; Cauldron passed that whole ID to Cinemeta and
+  answered with an error. The film is now looked up by its IMDb ID.
+
+## Tip
+
+- UIndex is behind Cloudflare's bot check on many servers (Cauldron pauses it
+  after the first 403). If you run Prowlarr with FlareSolverr, add Prowlarr's
+  built-in **Uindex** indexer with your FlareSolverr tag and set
+  `UINDEX_ENABLED=false`.
+
 # Cauldron v1.2.0
 
 ## New

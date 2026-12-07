@@ -57,6 +57,11 @@ async def resolve_media(type_: str, id_: str):
     season = None
     episode = None
 
+    # Some clients send a movie with an episode suffix ("tt0087056:1:1").
+    # Movies have no episodes: look the film up by its IMDb ID alone.
+    if type_ != "series" and ":" in id_:
+        imdb_id = id_.split(":", 1)[0]
+
     if type_ == "series" and ":" in id_:
         parts = id_.split(":")
 

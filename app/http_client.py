@@ -99,7 +99,12 @@ class HttpSession:
                     f"{self._source} was queried moments ago; skipping"
                 )
 
-        response = await get_http_client().request(method, url, **kwargs)
+        try:
+            response = await get_http_client().request(method, url, **kwargs)
+        except (httpx.TimeoutException, httpx.ConnectError) as exc:
+            if self._source is not None:
+                source_health.record_unreachable(self._source, type(exc).__name__)
+            raise
 
         if self._source is not None:
             source_health.record_response(
