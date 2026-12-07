@@ -10,6 +10,9 @@ Sources (one module each under app/scrapers/public/):
 - YTS (API)
 - Nyaa (web scraping) - Anime-focused
 - EZTV (API) - TV-focused
+- Knaben (API) - meta-index of many public trackers
+- UIndex (web scraping)
+- IlCorsaroNero (web scraping) - Italian, only for Italian-language users
 """
 
 import asyncio
@@ -25,8 +28,11 @@ from app.scrapers.base import Scraper
 from app.scrapers.public.bitsearch import BitsearchMixin
 from app.scrapers.public.common import extract_quality, parse_size
 from app.scrapers.public.eztv import EztvMixin
+from app.scrapers.public.ilcorsaronero import IlCorsaroNeroMixin
+from app.scrapers.public.knaben import KnabenMixin
 from app.scrapers.public.nyaa import NyaaMixin
 from app.scrapers.public.tpb import PirateBayMixin
+from app.scrapers.public.uindex import UIndexMixin
 from app.scrapers.public.x1337 import X1337Mixin
 from app.scrapers.public.yts import YtsMixin
 from app.scrapers.public.zilean import ZileanMixin
@@ -47,6 +53,9 @@ class PublicScraper(
     YtsMixin,
     NyaaMixin,
     EztvMixin,
+    KnabenMixin,
+    UIndexMixin,
+    IlCorsaroNeroMixin,
     Scraper,
 ):
     """
@@ -158,8 +167,59 @@ class PublicScraper(
                 settings.eztv_enabled and media_type == "series",
                 lambda: self._search_eztv(queries, imdb_id),
             ),
+            (
+                "knaben",
+                settings.knaben_enabled,
+                lambda: self._search_knaben(queries, media_type),
+            ),
+            (
+                "uindex",
+                settings.uindex_enabled,
+                lambda: self._search_uindex(queries, media_type),
+            ),
         ]
+        return self._start(sources)
 
+    def italian_searches(
+        self,
+        titles: list[str],
+        *,
+        season: str | None = None,
+        episode: str | None = None,
+        media_type: str | None = None,
+        extra_title: str | None = None,
+    ) -> list[tuple[str, Coroutine[Any, Any, list[TorrentResult]]]]:
+        """
+        Searches for Italian-language users: IlCorsaroNero by the Italian
+        and original titles, and Knaben / UIndex by the Italian title when
+        it differs from the one the shared search already used.
+        """
+
+        queries: list[str] = []
+        for title in titles:
+            queries.extend(self._build_queries(title, season, episode, media_type)[:2])
+        queries = list(dict.fromkeys(queries))
+
+        # The Italian title alone often finds season packs and Italian
+        # releases named without an episode tag.
+        corsaro_queries = list(dict.fromkeys([*titles, *queries]))
+
+        sources = [
+            (
+                "ilcorsaronero",
+                settings.ilcorsaronero_enabled,
+                lambda: self._search_ilcorsaronero(corsaro_queries, media_type, season, episode),
+            ),
+        ]
+        if extra_title:
+            extra = self._build_queries(extra_title, season, episode, media_type)
+            sources += [
+                ("knaben", settings.knaben_enabled, lambda: self._search_knaben(extra, media_type)),
+                ("uindex", settings.uindex_enabled, lambda: self._search_uindex(extra, media_type)),
+            ]
+        return self._start(sources)
+
+    def _start(self, sources) -> list[tuple[str, Coroutine[Any, Any, list[TorrentResult]]]]:
         searches = []
         for name, enabled, start in sources:
             if not enabled:

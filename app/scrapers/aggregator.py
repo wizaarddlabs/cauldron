@@ -6,6 +6,7 @@ from app import stats
 from app.cache.store import cache_get, cache_set
 from app.config import get_settings
 from app.debrid.torrin import TorrinClient
+from app.localized_titles import localized_title
 from app.models import TorrentResult
 from app.ranking.preferences import RankingPreferences
 from app.ranking.scorer import rank_results
@@ -275,6 +276,96 @@ def _complete_in_background(key, done_lists, pending, finish) -> None:
     task.add_done_callback(_background.discard)
 
 
+def _add_new(results: list[TorrentResult], extra: list[TorrentResult]) -> list[TorrentResult]:
+    """``results`` plus the ``extra`` results whose info hash is new."""
+
+    seen = {result.info_hash for result in results}
+    added = [result for result in extra if result.info_hash not in seen]
+    if added:
+        logger.info("Italian search added %d results", len(added))
+    return [*results, *added]
+
+
+async def _italian_results(
+    task: asyncio.Task, *, wait: bool, deadline: float
+) -> list[TorrentResult]:
+    """
+    The Italian search's results. For Stremio (``wait``) only up to the soft
+    timeout: past that it keeps running in the background and fills its
+    cache for the next request.
+    """
+
+    if not wait:
+        try:
+            return await task
+        except Exception:
+            return []
+
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    try:
+        remaining = max(0.5, deadline - asyncio.get_running_loop().time())
+        return await asyncio.wait_for(asyncio.shield(task), timeout=remaining)
+    except TimeoutError:
+        logger.info("Italian search still running; replying without it")
+        return []
+    except Exception:
+        return []
+
+
+async def _italian_search(
+    query: str,
+    imdb_id: str | None,
+    season: str | None,
+    episode: str | None,
+    media_type: str | None,
+    aliases: list | None,
+    year: int | None,
+) -> list[TorrentResult]:
+    """IlCorsaroNero, plus Knaben / UIndex by the Italian title."""
+
+    base_key = _stream_cache_key(media_type, imdb_id, season, episode)
+    key = f"it:{base_key}" if base_key else None
+    if key:
+        cached = await _cached_results(key)
+        if cached is not None:
+            logger.info("ITALIAN SEARCH CACHE HIT: %d results", len(cached))
+            return cached
+
+    try:
+        it_title = await localized_title(imdb_id, "it")
+    except Exception:
+        it_title = None
+
+    differs = bool(it_title) and it_title.casefold() != query.casefold()
+    titles = list(dict.fromkeys([t for t in (it_title, query) if t]))
+
+    public = next((s for s in _SCRAPERS if isinstance(s, PublicScraper)), None)
+    if public is None:
+        return []
+
+    searches = public.italian_searches(
+        titles,
+        season=season,
+        episode=episode,
+        media_type=media_type,
+        extra_title=it_title if differs else None,
+    )
+    if not searches:
+        return []
+
+    lists = await asyncio.gather(
+        *(_timed(f"{name} (it)", query, search) for name, search in searches)
+    )
+    names = [*(aliases or []), *([it_title] if it_title else [])]
+    results = _filter_and_merge(
+        list(lists), query, media_type, season, episode, aliases=names, year=year
+    )
+    if key:
+        await _store_results(key, results)
+    return results
+
+
 def _stream_cache_key(media_type, imdb_id, season, episode) -> str | None:
     if not imdb_id:
         return None
@@ -408,6 +499,7 @@ async def search_all(
     aliases: list | None = None,
     fast: bool = False,
     usable=None,
+    italian: bool = False,
 ) -> list[TorrentResult]:
     """
     Search every source, filter to the requested title / episode and merge.
@@ -425,6 +517,10 @@ async def search_all(
 
     A user's own Torrin account results are never cached: the cache is
     shared by everyone requesting the same title.
+
+    ``italian`` adds the Italian-only search (IlCorsaroNero, plus Knaben and
+    UIndex by the Italian title from Wikidata). It has its own cache, and
+    its results are added to the shared ones.
     """
 
     logger.info(
@@ -439,6 +535,15 @@ async def search_all(
     account_task = (
         asyncio.ensure_future(_safe_torrin_account_search(account_api_key))
         if account_provider == "torrin" and account_api_key
+        else None
+    )
+
+    started_at = asyncio.get_running_loop().time()
+    italian_task = (
+        asyncio.ensure_future(
+            _italian_search(query, imdb_id, season, episode, media_type, aliases, year)
+        )
+        if italian
         else None
     )
 
@@ -481,6 +586,15 @@ async def search_all(
             shared = finish(list(await asyncio.gather(*(job for _, job in jobs))))
 
     results = finish([await account_task, shared]) if account_task is not None else shared
+
+    if italian_task is not None:
+        results = _add_new(results, await _italian_results(
+            italian_task,
+            wait=fast,
+            # Counted from the start of the search: it ran alongside the
+            # shared sources, so it shouldn't add its own full wait.
+            deadline=started_at + settings.search_soft_timeout_seconds,
+        ))
 
     logger.info(
         "AFTER DEDUPLICATION: %d results",

@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     nyaa_enabled: bool = True
     yts_enabled: bool = True
     eztv_enabled: bool = True
+    # Meta-index of many public trackers, and a general public index.
+    knaben_enabled: bool = True
+    uindex_enabled: bool = True
+    # Italian index, searched only for users whose language settings
+    # include Italian (with the Italian title looked up on Wikidata).
+    ilcorsaronero_enabled: bool = True
     bitsearch_api_key: str | None = None
     bitsearch_cache_ttl_seconds: int = 60 * 60
     # Zilean is a self-hosted, optional index of DMM hash-list metadata.

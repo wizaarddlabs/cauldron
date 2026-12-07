@@ -49,6 +49,20 @@ async def _download_status(debrid_client, torrent_id: str) -> str | None:
         return None
 
 
+def wants_italian(cfg) -> bool:
+    """True when the user's language settings include Italian."""
+
+    if not isinstance(cfg, dict):
+        return False
+    for key in ("language", "required_languages", "preferred_languages"):
+        values = cfg.get(key) or []
+        if isinstance(values, str):
+            values = [values]
+        if any(str(value).strip().lower() in ("italian", "ita", "it") for value in values):
+            return True
+    return False
+
+
 def _apply_configured_filters(results, cfg, dropped: dict | None = None):
     """Apply the config's filters; ``dropped`` receives counts per filter."""
 
@@ -530,6 +544,8 @@ async def _stream(
             # Used to recognise localized (e.g. Spanish-titled) releases.
             year=media.get("year"),
             aliases=media.get("aliases"),
+            # Italian sources and titles for users who want Italian.
+            italian=wants_italian(cfg),
             # Only Torrin offers an account-history search.
             account_provider=(
                 "torrin" if torrin_account else None
