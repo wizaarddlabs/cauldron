@@ -1,6 +1,7 @@
 """Turn ranked torrent results into Stremio stream objects."""
 
 import logging
+from urllib.parse import parse_qs, urlsplit
 
 from app.logging_utils import mask_config_id
 from app.models import CacheStatus
@@ -319,11 +320,7 @@ def build_stream(
             # Which file to play: without it Stremio plays the largest, which
             # in a pack listed under an episode's name is another episode.
             **({"fileIdx": file_idx} if file_idx is not None else {}),
-            "sources": (
-                [magnet]
-                if magnet
-                else []
-            ),
+            "sources": stremio_sources(info_hash, magnet),
             "behaviorHints": {
                 "bingeGroup": (
                     "cauldron"
@@ -333,3 +330,48 @@ def build_stream(
         }
 
     return stream_data
+
+
+_MAX_TRACKERS = 30
+
+# Added to every P2P stream so torrents whose magnet carries no trackers
+# (Zilean/DMM results) still find peers quickly, not only through DHT.
+_PUBLIC_TRACKERS = (
+    "udp://tracker.opentrackr.org:1337/announce",
+    "udp://open.demonii.com:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://exodus.desync.com:6969/announce",
+)
+
+
+def stremio_sources(info_hash: str, magnet: str | None) -> list[str]:
+    """
+    Peer sources for a P2P stream in Stremio's format: ``dht:<hash>`` plus
+    ``tracker:<url>`` for each tracker in the magnet and a few public ones. When a stream lists
+    sources, Stremio's streaming server uses only those, so they must be in
+    this form: a raw magnet URI is ignored and leaves the torrent with no way
+    to find peers.
+    """
+
+    sources = [f"dht:{info_hash}"]
+    seen: set[str] = set()
+
+    try:
+        query = urlsplit(str(magnet or "")).query
+        trackers = parse_qs(query).get("tr", []) if str(magnet or "").startswith("magnet:") else []
+    except ValueError:
+        trackers = []
+
+    for tracker in [*trackers, *_PUBLIC_TRACKERS]:
+        tracker = tracker.strip()
+        if not tracker.startswith(("udp://", "http://", "https://", "ws://", "wss://")):
+            continue
+        if tracker in seen:
+            continue
+        seen.add(tracker)
+        sources.append(f"tracker:{tracker}")
+        if len(seen) >= _MAX_TRACKERS:
+            break
+
+    return sources
