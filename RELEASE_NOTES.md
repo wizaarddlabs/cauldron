@@ -1,3 +1,17 @@
+# Cauldron v1.1.5
+
+## Fixed
+
+- **TorBox season packs no longer play the wrong episode.** If TorBox
+  refused the link for the chosen episode's file, Cauldron used to ask for
+  the whole torrent instead, and TorBox answered with the pack's first file
+  (often S01E01). Now a failed file request is retried, and playback reports
+  the error if it keeps failing. The same applies to choosing one film out
+  of a collection.
+- **Videos inside a Subs or Subtitles folder are never played.** Some fake
+  releases hide a "Video.mkv" in a Subs folder. If that is the torrent's
+  only video, it is now refused as having no video file.
+
 # Cauldron v1.1.4
 
 ## Added

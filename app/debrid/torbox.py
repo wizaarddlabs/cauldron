@@ -147,31 +147,43 @@ class TorBoxClient(DebridClient):
             return f"{state} ({percent:.0f}%)"
         return state
 
+    async def _file_link(self, torrent_id: str, chosen: dict) -> ResolveResponse:
+        url = f"{self._base}/torrents/requestdl"
+        async with http_session(timeout=15) as client:
+            resp = await client.get(
+                url,
+                headers=self._headers,
+                params={"token": self.api_key, "torrent_id": torrent_id, "file_id": chosen["id"]},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+
+        return ResolveResponse(
+            playback_url=data["data"],
+            file_name=chosen.get("name") or chosen.get("short_name"),
+            provider="torbox",
+        )
+
     async def get_playback_link(
         self, torrent_id: str, file_index: int | None = None
     ) -> ResolveResponse:
+        # A requested file (a season pack's episode, a collection's film) must
+        # be served exactly: falling back to the whole-torrent request below
+        # would play TorBox's first file instead (a pack's S01E01), so errors
+        # propagate and playback retries.
+        if file_index is not None:
+            files = await self.list_files(torrent_id)
+            if not 0 <= file_index < len(files):
+                raise IndexError(
+                    f"TorBox file index {file_index} out of range ({len(files)} files)"
+                )
+            return await self._file_link(torrent_id, files[file_index])
+
         # First try to get files - if it's already added
         try:
             files = await self.list_files(torrent_id)
             if files:
-                idx = file_index if file_index is not None and file_index < len(files) else 0
-                chosen = files[idx]
-
-                url = f"{self._base}/torrents/requestdl"
-                async with http_session(timeout=15) as client:
-                    resp = await client.get(
-                        url,
-                        headers=self._headers,
-                        params={"token": self.api_key, "torrent_id": torrent_id, "file_id": chosen["id"]},
-                    )
-                    resp.raise_for_status()
-                    data = resp.json()
-
-                return ResolveResponse(
-                    playback_url=data["data"],
-                    file_name=chosen.get("name") or chosen.get("short_name"),
-                    provider="torbox",
-                )
+                return await self._file_link(torrent_id, files[0])
         except Exception as e:
             logger.warning(f"Error getting existing files: {e}, trying direct request")
 
