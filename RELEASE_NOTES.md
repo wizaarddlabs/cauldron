@@ -1,3 +1,27 @@
+# Cauldron v1.2.0
+
+## New
+
+- **Two new sources for everyone: Knaben and UIndex.** Knaben searches many
+  public trackers at once, so it finds releases the other sites miss, in
+  every language. UIndex is a large general public index. Both can be turned
+  off with `KNABEN_ENABLED=false` / `UINDEX_ENABLED=false`.
+- **More Italian content.** For users whose language settings (languages,
+  required or preferred languages) include Italian, Cauldron now also:
+  - searches **IlCorsaroNero**, the main Italian torrent index;
+  - looks up the film or series' Italian title on Wikidata (no key needed)
+    and searches Knaben and UIndex by it too, so releases named in Italian
+    ("Il.Signore.degli.Anelli...") are found and matched.
+
+  These results are added to the usual ones and cached separately, so other
+  users' searches are unchanged. Turn IlCorsaroNero off with
+  `ILCORSARONERO_ENABLED=false`.
+
+## Improved
+
+- Torrent sizes written with a decimal comma ("1,4 GB") or binary units
+  ("2.1 GiB") are now read correctly.
+
 # Cauldron v1.1.8
 
 ## Fixed

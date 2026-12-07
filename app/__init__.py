@@ -1,4 +1,4 @@
 """Cauldron - torrent & debrid aggregation engine for Stremio."""
 
 # Single source of truth for the release version.
-__version__ = "1.1.8"
+__version__ = "1.2.0"

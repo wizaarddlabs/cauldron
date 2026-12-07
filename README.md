@@ -91,6 +91,9 @@ Current sources include:
 * Nyaa
 * EZTV
 * Bitsearch
+* Knaben
+* UIndex
+* IlCorsaroNero *(for users whose languages include Italian)*
 * Zilean *(optional/self-hosted)*
 
 The scraper architecture is modular, so additional sources can be added without changing the API layer.
@@ -999,6 +1002,13 @@ Cauldron can aggregate results from the following sources:
   for Kitsu (anime catalog) requests.
 * **EZTV** — series-focused API search.
 * **Bitsearch** — API-backed search with local request caching.
+* **Knaben** — API search across many public trackers at once.
+* **UIndex** — general public torrent index.
+* **IlCorsaroNero** — Italian torrent index. Searched only for users whose
+  language settings (languages, required or preferred languages) include
+  Italian. For them Cauldron also looks up the Italian title on Wikidata
+  (no key needed) and searches Knaben and UIndex by it as well, so releases
+  named in Italian ("Il.Signore.degli.Anelli...") are found.
 * **Torrin** — Torrin aggregation/search integration.
 * **Comet** and **MediaFusion** — Stremio addons queried by IMDb ID. They
   default to the public forthewizards.uk instances; set `COMET_URL` /
@@ -1019,6 +1029,9 @@ NYAA_ENABLED=true
 YTS_ENABLED=true
 EZTV_ENABLED=true
 BITSEARCH_ENABLED=true
+KNABEN_ENABLED=true
+UINDEX_ENABLED=true
+ILCORSARONERO_ENABLED=true
 ```
 
 A site that answers **403** (usually Cloudflare blocking your server) is

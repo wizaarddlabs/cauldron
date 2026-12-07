@@ -11,8 +11,9 @@ _QUALITY_PATTERN = re.compile(
 
 # Size parsing patterns
 
+# Accepts "1.4 GB", "1,4 GB" (Italian sites), "1,234.5 MB" and "2.1 GiB".
 _SIZE_PATTERN = re.compile(
-    r"(\d+\.?\d*)\s*(GB|MB|KB|TB)",
+    r"(\d[\d,]*(?:\.\d+)?)\s*([KMGT])i?B\b",
     re.IGNORECASE,
 )
 
@@ -49,8 +50,11 @@ def parse_size(
         return None
 
     try:
-        value = float(match.group(1))
-        unit = match.group(2).upper()
+        number = match.group(1)
+        # A comma is a decimal point unless a dot is the decimal point.
+        number = number.replace(",", "") if "." in number else number.replace(",", ".")
+        value = float(number)
+        unit = match.group(2).upper() + "B"
 
         multipliers = {
             "KB": 1024,
