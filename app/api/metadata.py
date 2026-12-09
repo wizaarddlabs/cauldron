@@ -1,4 +1,4 @@
-"""Resolve Stremio IDs to title/year/aliases via Cinemeta."""
+"""Resolve Stremio IDs to title/year/aliases via Cinemeta (IMDb as a fallback)."""
 
 import logging
 
@@ -12,6 +12,10 @@ logger = logging.getLogger(__name__)
 CINEMETA_URL = (
     "https://v3-cinemeta.strem.io/meta/{type}/{id}.json"
 )
+
+# IMDb's own title search, used when Cinemeta doesn't have a title yet
+# (shows added to IMDb in the last few days) or doesn't answer.
+IMDB_SUGGEST_URL = "https://v3.sg.media-imdb.com/suggestion/t/{id}.json"
 
 # Title details barely change: cache them so repeat requests (and every
 # episode of a show) don't each ask Cinemeta, and a slow Cinemeta doesn't
@@ -72,7 +76,7 @@ async def _cinemeta_meta(kind: str, imdb_id: str) -> dict:
     url = CINEMETA_URL.format(type=kind, id=imdb_id)
     try:
         # Cinemeta redirects some titles (to cinemeta-live.strem.io).
-        async with http_session(timeout=15, follow_redirects=True) as client:
+        async with http_session(timeout=10, follow_redirects=True) as client:
             response = await client.get(url)
             response.raise_for_status()
             data = response.json()
@@ -87,6 +91,60 @@ async def _cinemeta_meta(kind: str, imdb_id: str) -> dict:
             await cache_set(key, meta, _META_TTL)
         except Exception as exc:
             logger.debug("Could not cache Cinemeta meta for %s: %s", imdb_id, exc)
+    return meta
+
+
+async def _imdb_meta(imdb_id: str) -> dict:
+    """Name and year from IMDb's title search; empty if IMDb has none."""
+
+    key = f"imdb:{imdb_id}"
+    try:
+        cached = await cache_get(key)
+    except Exception:
+        cached = None
+    if isinstance(cached, dict) and cached:
+        return cached
+
+    try:
+        async with http_session(timeout=5, follow_redirects=True) as client:
+            response = await client.get(IMDB_SUGGEST_URL.format(id=imdb_id))
+            response.raise_for_status()
+            data = response.json()
+    except Exception as exc:
+        logger.warning("IMDb lookup failed for %s: %s", imdb_id, type(exc).__name__)
+        return {}
+
+    entries = data.get("d") if isinstance(data, dict) else None
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict) and entry.get("id") == imdb_id and entry.get("l"):
+            meta = {"name": str(entry["l"]), "year": entry.get("y")}
+            try:
+                await cache_set(key, meta, _META_TTL)
+            except Exception as exc:
+                logger.debug("Could not cache IMDb meta for %s: %s", imdb_id, exc)
+            return meta
+    return {}
+
+
+async def _title_meta(kind: str, imdb_id: str) -> dict:
+    """Cinemeta's meta, or IMDb's name and year when Cinemeta has no title."""
+
+    try:
+        meta = await _cinemeta_meta(kind, imdb_id)
+    except HTTPException:
+        fallback = await _imdb_meta(imdb_id)
+        if fallback:
+            logger.info("Using IMDb's title for %s while Cinemeta is unavailable", imdb_id)
+            return fallback
+        raise
+
+    if meta.get("name") or meta.get("title"):
+        return meta
+
+    fallback = await _imdb_meta(imdb_id)
+    if fallback:
+        logger.info("Cinemeta has no title for %s yet; using IMDb's", imdb_id)
+        return {**meta, **fallback}
     return meta
 
 
@@ -118,7 +176,7 @@ async def resolve_media(type_: str, id_: str):
                 episode = None
 
     kind = "movie" if type_ == "movie" else "series"
-    meta = await _cinemeta_meta(kind, imdb_id)
+    meta = await _title_meta(kind, imdb_id)
 
     title = meta.get("name") or meta.get("title")
 

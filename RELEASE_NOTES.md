@@ -1,3 +1,10 @@
+# Cauldron v1.2.3
+
+## Fixes
+- **One slow Prowlarr indexer no longer sinks the whole search.** Prowlarr waits for its slowest indexer before answering, so a single hanging indexer made every search time out and threw away the results of the fast ones. Cauldron now asks each enabled torrent indexer separately and keeps whatever answers in time. An indexer that misses the timeout twice in a row is skipped for 5 minutes, and the log names it (`Prowlarr indexer(s) didn't answer ...: Name`) so you know which one to disable. `PROWLARR_INDEXER_IDS` still limits which indexers are asked. If Prowlarr's indexer list can't be read, Cauldron falls back to one combined search.
+- **Brand-new shows get streams.** When Cinemeta doesn't have a title yet (shows added to IMDb in the last few days), or doesn't answer at all, Cauldron now takes the name and year from IMDb's own title search. The result is cached for 6 hours.
+- Cinemeta lookups give up after 10 seconds instead of 15, so a slow Cinemeta holds up a stream request for less time.
+
 # Cauldron v1.2.2
 
 ## Fixes

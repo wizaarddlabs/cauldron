@@ -590,7 +590,7 @@ app/
 ├── api/
 │   ├── routes.py
 │   ├── stremio.py       # Stremio stream + playback routes
-│   ├── metadata.py      # Cinemeta lookups
+│   ├── metadata.py      # Cinemeta lookups (IMDb fallback)
 │   ├── playback_cache.py
 │   └── stream_format.py # torrent -> Stremio stream objects
 │
@@ -976,6 +976,12 @@ a couple of seconds apart. Cauldron keeps whatever resolves within its time
 limit and skips the rest, but those indexers add little and slow Prowlarr
 down: leave them out of `PROWLARR_INDEXER_IDS` if you see
 `download-link lookups cut off` in the logs.
+
+Cauldron asks each enabled torrent indexer separately, so one slow indexer
+only loses its own results instead of making the whole Prowlarr search time
+out. An indexer that misses `PROWLARR_TIMEOUT_SECONDS` twice in a row is
+skipped for 5 minutes, and the log names it (`Prowlarr indexer(s) didn't
+answer ... : Name`). Disable it in Prowlarr if it keeps showing up.
 
 ---
 
