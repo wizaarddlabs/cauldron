@@ -1,3 +1,14 @@
+# Cauldron v1.2.2
+
+## Fixes
+- **Title details are cached.** Cauldron now remembers what Cinemeta says about a film or series for 6 hours, so repeated stream requests for the same title no longer look it up every time.
+- **A slow Cinemeta no longer causes an error.** If Cinemeta times out or is unreachable, Cauldron logs one line and returns no streams instead of an error and a long traceback. Try again a moment later.
+- **Censored titles match.** Titles such as *Don't F\*\*k with Cats* now match releases however the word is written (`Fuck`, `F*ck`, `F**k`, `Fk`).
+- **Series releases without the subtitle.** For series titled *Name: Subtitle*, releases named only *Name* are accepted from sources that search by IMDb ID (Comet, MediaFusion, Zilean, EZTV). The main name must be at least two words, so *Dexter* releases still don't match *Dexter: Resurrection*.
+
+## New
+- **Invalid TorBox key notice.** If TorBox rejects your API key because it is invalid or has expired, the stream list now starts with a notice telling you to add a current key on the setup page.
+
 # Cauldron v1.2.1
 
 ## Fixed

@@ -19,6 +19,16 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------
 
 
+_CENSORED_WORDS = [
+    (word, re.compile(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])"))
+    for word, pattern in (
+        ("fuck", r"f(?:\*+|u\*+|\*+c|uc|\*u\*)k|fk"),
+        ("shit", r"sh(?:\*+|i)t|s\*+t"),
+        ("bitch", r"b(?:\*+|i)tch|b\*+h"),
+    )
+]
+
+
 def _normalize_title(value: str | None) -> str:
     """
     Normalize a release/title for comparison.
@@ -40,6 +50,11 @@ def _normalize_title(value: str | None) -> str:
     )
 
     value = value.lower()
+
+    # Censored words ("Don't F**k with Cats") are written differently by
+    # each release: "F**k", "Fk", "Fuck". Compare them as one word.
+    for word, pattern in _CENSORED_WORDS:
+        value = pattern.sub(word, value)
 
     # Replace common release separators with spaces.
     value = re.sub(r"[._\-]+", " ", value)
@@ -720,6 +735,25 @@ def _is_localized_release_of_request(
     return False
 
 
+def _matches_main_title(result: TorrentResult, query: str, result_title: str) -> bool:
+    """
+    Series releases often leave out a subtitle: "Don't F**k with Cats
+    S01E01" for "Don't F**k with Cats: Hunting an Internet Killer". Accepted
+    only from IMDb-ID-backed sources, which searched for this very show, and
+    only when the main title is at least two words, so a bare "Dexter" can't
+    stand in for "Dexter: Resurrection".
+    """
+
+    if getattr(result, "source", "") not in ID_BACKED_SOURCES or ":" not in query:
+        return False
+
+    main = query.split(":", 1)[0].strip()
+    if len(_title_tokens(main)) < 2:
+        return False
+
+    return _title_matches_series(main, result_title)
+
+
 def result_matches_request(
     result: TorrentResult,
     query: str,
@@ -796,7 +830,7 @@ def result_matches_request(
         if not any(
             _title_matches_series(title, result_title)
             for title in titles
-        ):
+        ) and not _matches_main_title(result, query, result_title):
             if _is_localized_release_of_request(
                 result, result_title, media_type, season, episode, year
             ):

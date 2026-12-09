@@ -83,6 +83,10 @@ class DebridClient(ABC):
 
     provider_name: str
 
+    # Set when the provider refused the API key (invalid or expired), so the
+    # user can be told instead of just seeing no cached streams.
+    key_rejected: bool = False
+
     def __init__(self, api_key: str):
         self.api_key = api_key
 

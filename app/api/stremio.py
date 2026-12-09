@@ -358,6 +358,20 @@ def _missing_key_notice(config: str) -> dict | None:
     }
 
 
+def _rejected_key_notice(label: str) -> dict:
+    """A stream telling the user their debrid provider refused their key."""
+
+    return {
+        "name": "🧙 Cauldron",
+        "title": (
+            f"⚠️ {label} rejected your API key\n"
+            "It is invalid or has expired. Open the setup page, add a "
+            "current key and install the new addon URL."
+        ),
+        "externalUrl": f"{get_settings().addon_url.rstrip('/')}/configure",
+    }
+
+
 def _describe_dropped(dropped: dict[str, int]) -> str:
     """'resolution 12, language 3', largest first."""
 
@@ -428,6 +442,11 @@ async def _stream(
             else await resolve_media(type, id)
         )
     except HTTPException as exc:
+        if exc.status_code == 502:
+            # Cinemeta is down or slow: no title to search for. No streams
+            # (Stremio retries on its own) rather than an error.
+            logger.warning("Cinemeta unavailable for %s %s; returning no streams", type, id)
+            return {"streams": []}
         if exc.status_code != 404:
             raise
         # Cinemeta has no title yet (new or obscure titles): nothing to
@@ -610,6 +629,7 @@ async def _stream(
 
     cache_status_map = {}
     provider_cache_maps: dict[str, dict] = {}
+    key_notices: list[dict] = []
 
     if accounts:
         info_hashes = [
@@ -642,6 +662,12 @@ async def _stream(
             provider_cache_maps,
             info_hashes,
         )
+
+        key_notices = [
+            _rejected_key_notice(account.label)
+            for account in accounts
+            if getattr(account.client, "key_rejected", False)
+        ]
 
         for account in accounts:
             statuses = provider_cache_maps.get(account.provider, {}).values()
@@ -909,7 +935,7 @@ async def _stream(
         streams = [filter_notice]
 
     return {
-        "streams": streams
+        "streams": [*key_notices, *streams]
     }
 
 
