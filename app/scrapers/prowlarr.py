@@ -8,6 +8,12 @@ through Prowlarr's search API:
     GET {PROWLARR_URL}/api/v1/search?query=...&type=search&categories=...
     X-Api-Key: {PROWLARR_API_KEY}
 
+Each enabled torrent indexer is searched with its own request
+(``indexerIds=<id>``), so one slow indexer loses only its own results
+instead of making the whole search time out. An indexer that misses the
+timeout twice in a row is skipped for 5 minutes. If the indexer list can't
+be read, one combined search is made as before.
+
 Prowlarr does the site-specific scraping; Cauldron only needs each release's
 info hash. Releases that come without one are resolved by following their
 download link one hop, since Prowlarr redirects magnet-only indexers to the
@@ -36,6 +42,7 @@ from app import anime
 from app.config import get_settings
 from app.http_client import http_session
 from app.models import TorrentResult
+from app.scrapers import source_health
 from app.scrapers.base import Scraper
 from app.scrapers.public.common import extract_quality
 
@@ -168,16 +175,28 @@ class ProwlarrScraper(Scraper):
             timeout=self.timeout,
             headers={"X-Api-Key": self.api_key, "Accept": "application/json"},
         ) as client:
+            indexers = await self._indexers(client)
+            private_ids = {
+                indexer["id"]
+                for indexer in indexers
+                if str(indexer.get("privacy", "")).lower() in ("private", "semiprivate")
+            }
+            searchable = self._searchable(indexers)
+            slow: set[str] = set()
 
-            async def run(search_query: str) -> list[dict]:
+            async def run(search_query: str, indexer: dict | None) -> list[dict]:
                 params: list[tuple[str, str]] = [
                     ("query", search_query),
                     ("type", "search"),
                     ("limit", str(self.max_results)),
                 ]
                 params += [("categories", str(c)) for c in categories]
-                params += [("indexerIds", i) for i in self.indexer_ids]
+                if indexer is not None:
+                    params.append(("indexerIds", str(indexer["id"])))
+                else:
+                    params += [("indexerIds", i) for i in self.indexer_ids]
 
+                health_key = f"prowlarr {indexer['name']}" if indexer is not None else None
                 try:
                     response = await client.get(
                         f"{self.base_url}/api/v1/search",
@@ -186,37 +205,74 @@ class ProwlarrScraper(Scraper):
                     response.raise_for_status()
                     data = response.json()
                 except httpx.TimeoutException:
-                    logger.warning(
-                        "Prowlarr search timed out after %ss for %r: one of its indexers is "
-                        "slow; limit PROWLARR_INDEXER_IDS to faster ones",
-                        self.timeout,
-                        search_query,
-                    )
+                    if indexer is None:
+                        logger.warning(
+                            "Prowlarr search timed out after %ss for %r: one of its indexers is "
+                            "slow; limit PROWLARR_INDEXER_IDS to faster ones",
+                            self.timeout,
+                            search_query,
+                        )
+                    else:
+                        slow.add(indexer["name"])
+                        source_health.record_unreachable(health_key, "timeout")
                     return []
                 except Exception as exc:
                     logger.warning(
-                        "Prowlarr search failed for %r: %s",
+                        "Prowlarr search failed for %r%s: %s",
                         search_query,
+                        f" on {indexer['name']}" if indexer is not None else "",
                         str(exc) or type(exc).__name__,
                     )
                     return []
 
+                if health_key is not None:
+                    source_health.record_response(health_key, response.status_code)
                 return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
 
-            # Concurrent: the aggregator gives each source one overall time limit.
-            private_ids, *batches = await asyncio.gather(
-                self._private_indexer_ids(client),
-                *(run(q) for q in self._queries(query, season, episode, media_type)),
-            )
+            queries = self._queries(query, season, episode, media_type)
+            if indexers:
+                # One request per indexer, so a slow indexer only loses its own
+                # results instead of making Prowlarr's combined search time out.
+                jobs = [run(q, indexer) for q in queries for indexer in searchable]
+            else:
+                jobs = [run(q, None) for q in queries]
+            batches = await asyncio.gather(*jobs)
             releases = [release for batch in batches for release in batch]
+
+            if slow:
+                logger.warning(
+                    "Prowlarr indexer(s) didn't answer within %ss for %r: %s. "
+                    "Cauldron skips an indexer for 5 min after 2 misses in a row; "
+                    "disable it in Prowlarr if it keeps happening",
+                    self.timeout,
+                    query,
+                    ", ".join(sorted(slow)),
+                )
 
             results = await self._to_results(client, releases, private_ids, deadline)
 
         logger.info("Prowlarr: %d releases -> %d torrents", len(releases), len(results))
         return results
 
-    async def _private_indexer_ids(self, client) -> set[int]:
-        """IDs of the indexers Prowlarr lists as private or semi-private."""
+    def _searchable(self, indexers: list[dict]) -> list[dict]:
+        """Enabled torrent indexers to search one by one, minus paused ones."""
+
+        wanted = {int(i) for i in self.indexer_ids}
+        chosen = []
+        for indexer in indexers:
+            if not indexer.get("enable", True):
+                continue
+            if str(indexer.get("protocol", "torrent")).lower() != "torrent":
+                continue
+            if wanted and indexer["id"] not in wanted:
+                continue
+            if not source_health.is_available(f"prowlarr {indexer['name']}"):
+                continue
+            chosen.append(indexer)
+        return chosen
+
+    async def _indexers(self, client) -> list[dict]:
+        """Prowlarr's indexers (id, name, privacy, ...); empty if unavailable."""
 
         try:
             response = await client.get(f"{self.base_url}/api/v1/indexer")
@@ -224,18 +280,16 @@ class ProwlarrScraper(Scraper):
             indexers = response.json()
         except Exception as exc:
             logger.warning("Prowlarr indexer list failed: %s", exc)
-            return set()
+            return []
 
         if not isinstance(indexers, list):
-            return set()
+            return []
 
-        return {
-            indexer["id"]
+        return [
+            {**indexer, "name": str(indexer.get("name") or indexer["id"])}
             for indexer in indexers
-            if isinstance(indexer, dict)
-            and isinstance(indexer.get("id"), int)
-            and str(indexer.get("privacy", "")).lower() in ("private", "semiprivate")
-        }
+            if isinstance(indexer, dict) and isinstance(indexer.get("id"), int)
+        ]
 
     async def _to_results(
         self,
