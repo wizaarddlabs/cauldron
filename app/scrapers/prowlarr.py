@@ -11,7 +11,7 @@ through Prowlarr's search API:
 Each enabled torrent indexer is searched with its own request
 (``indexerIds=<id>``), so one slow indexer loses only its own results
 instead of making the whole search time out. An indexer that misses the
-timeout twice in a row is skipped for 5 minutes. If the indexer list can't
+timeout or fails twice in a row is skipped for 5 minutes. If the indexer list can't
 be read, one combined search is made as before.
 
 Prowlarr does the site-specific scraping; Cauldron only needs each release's
@@ -107,6 +107,29 @@ def hash_from_magnet(magnet: str | None) -> str | None:
     return None
 
 
+def _error_message(response: httpx.Response) -> str:
+    """Prowlarr's own reason for an error response, shortened for the log."""
+
+    try:
+        body = response.json()
+    except Exception:
+        body = None
+
+    message = ""
+    if isinstance(body, dict):
+        message = str(body.get("message") or body.get("description") or "")
+    elif isinstance(body, list):
+        message = "; ".join(
+            str(item.get("errorMessage") or item.get("message") or "")
+            for item in body
+            if isinstance(item, dict)
+        )
+    if not message and body is None:
+        message = response.text
+    message = " ".join(message.split())
+    return message[:200] + ("..." if len(message) > 200 else "")
+
+
 class ProwlarrScraper(Scraper):
     """Search all (or selected) indexers configured in Prowlarr."""
 
@@ -183,6 +206,7 @@ class ProwlarrScraper(Scraper):
             }
             searchable = self._searchable(indexers)
             slow: set[str] = set()
+            failed: dict[str, str] = {}
 
             async def run(search_query: str, indexer: dict | None) -> list[dict]:
                 params: list[tuple[str, str]] = [
@@ -216,6 +240,19 @@ class ProwlarrScraper(Scraper):
                         slow.add(indexer["name"])
                         source_health.record_unreachable(health_key, "timeout")
                     return []
+                except httpx.HTTPStatusError as exc:
+                    reason = f"HTTP {exc.response.status_code}"
+                    message = _error_message(exc.response)
+                    if message:
+                        reason += f": {message}"
+                    if indexer is None:
+                        logger.warning("Prowlarr search failed for %r: %s", search_query, reason)
+                    else:
+                        # Searched alone, an indexer that fails in Prowlarr
+                        # (blocked, broken, rate-limited) gets a 400.
+                        failed[indexer["name"]] = reason
+                        source_health.record_unreachable(health_key, reason)
+                    return []
                 except Exception as exc:
                     logger.warning(
                         "Prowlarr search failed for %r%s: %s",
@@ -247,6 +284,14 @@ class ProwlarrScraper(Scraper):
                     self.timeout,
                     query,
                     ", ".join(sorted(slow)),
+                )
+
+            if failed:
+                logger.warning(
+                    "Prowlarr indexer(s) failed for %r: %s. Cauldron skips an indexer for "
+                    "5 min after 2 failures in a row; check it in Prowlarr (Indexers > Test)",
+                    query,
+                    "; ".join(f"{name} ({reason})" for name, reason in sorted(failed.items())),
                 )
 
             results = await self._to_results(client, releases, private_ids, deadline)

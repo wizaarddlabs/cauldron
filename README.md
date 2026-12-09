@@ -979,9 +979,11 @@ down: leave them out of `PROWLARR_INDEXER_IDS` if you see
 
 Cauldron asks each enabled torrent indexer separately, so one slow indexer
 only loses its own results instead of making the whole Prowlarr search time
-out. An indexer that misses `PROWLARR_TIMEOUT_SECONDS` twice in a row is
-skipped for 5 minutes, and the log names it (`Prowlarr indexer(s) didn't
-answer ... : Name`). Disable it in Prowlarr if it keeps showing up.
+out. An indexer that misses `PROWLARR_TIMEOUT_SECONDS`, or fails, twice in
+a row is skipped for 5 minutes, and the log names it: `Prowlarr indexer(s)
+didn't answer ... : Name` for slow ones, `Prowlarr indexer(s) failed for ...:
+Name (HTTP 400: Prowlarr's reason)` for broken or blocked ones. Fix or disable
+it in Prowlarr if it keeps showing up.
 
 ---
 

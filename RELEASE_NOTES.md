@@ -1,3 +1,8 @@
+# Cauldron v1.2.4
+
+## Fixes
+- **Failing Prowlarr indexers are named, with Prowlarr's reason, and skipped.** When Prowlarr searches a single indexer and that indexer fails (blocked by Cloudflare, broken, rate-limited), it answers `400 Bad Request`. Cauldron used to log a bare "400 Bad Request" line for every indexer and query, six lines per series search. It now logs one line per search that names each failing indexer and gives Prowlarr's own error message, for example `Prowlarr indexer(s) failed for 'Elsbeth': Uindex (HTTP 400: ...)`. An indexer that fails twice in a row is skipped for 5 minutes, just like a slow one, so dead indexers stop being asked on every search.
+
 # Cauldron v1.2.3
 
 ## Fixes
