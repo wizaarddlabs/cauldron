@@ -63,6 +63,8 @@ class TorBoxClient(DebridClient):
                 resp.raise_for_status()
                 data = resp.json()
             except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (401, 403):
+                    self.key_rejected = True
                 logger.warning(
                     "TorBox cache check rejected (%s): %s",
                     exc.response.status_code,

@@ -4,6 +4,7 @@ import logging
 
 from fastapi import HTTPException
 
+from app.cache.store import cache_get, cache_set
 from app.http_client import http_session
 
 logger = logging.getLogger(__name__)
@@ -11,6 +12,11 @@ logger = logging.getLogger(__name__)
 CINEMETA_URL = (
     "https://v3-cinemeta.strem.io/meta/{type}/{id}.json"
 )
+
+# Title details barely change: cache them so repeat requests (and every
+# episode of a show) don't each ask Cinemeta, and a slow Cinemeta doesn't
+# break titles people are already watching.
+_META_TTL = 6 * 3600
 
 def _int(value):
     try:
@@ -52,6 +58,38 @@ def episode_exists(videos, season, episode) -> bool:
 # =========================================================
 
 
+async def _cinemeta_meta(kind: str, imdb_id: str) -> dict:
+    """Cinemeta's ``meta`` for a title, cached for a few hours."""
+
+    key = f"cinemeta:{kind}:{imdb_id}"
+    try:
+        cached = await cache_get(key)
+    except Exception:
+        cached = None
+    if isinstance(cached, dict) and cached:
+        return cached
+
+    url = CINEMETA_URL.format(type=kind, id=imdb_id)
+    try:
+        # Cinemeta redirects some titles (to cinemeta-live.strem.io).
+        async with http_session(timeout=15, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            data = response.json()
+    except Exception as exc:
+        # One line, not a traceback: Cinemeta being slow isn't our bug.
+        logger.warning("Cinemeta lookup failed for %s %s: %s", kind, imdb_id, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Unable to resolve metadata") from exc
+
+    meta = data.get("meta") or {}
+    if meta.get("name") or meta.get("title"):
+        try:
+            await cache_set(key, meta, _META_TTL)
+        except Exception as exc:
+            logger.debug("Could not cache Cinemeta meta for %s: %s", imdb_id, exc)
+    return meta
+
+
 async def resolve_media(type_: str, id_: str):
     imdb_id = id_
     season = None
@@ -79,32 +117,8 @@ async def resolve_media(type_: str, id_: str):
             except ValueError:
                 episode = None
 
-    url = CINEMETA_URL.format(
-        type="movie" if type_ == "movie" else "series",
-        id=imdb_id,
-    )
-
-    try:
-        # Cinemeta redirects some titles (to cinemeta-live.strem.io).
-        async with http_session(
-            timeout=15,
-            follow_redirects=True,
-        ) as client:
-            response = await client.get(url)
-            response.raise_for_status()
-            data = response.json()
-
-    except Exception as exc:
-        logger.exception(
-            "Failed to resolve Cinemeta metadata"
-        )
-
-        raise HTTPException(
-            status_code=502,
-            detail=f"Unable to resolve metadata: {exc}",
-        ) from exc
-
-    meta = data.get("meta") or {}
+    kind = "movie" if type_ == "movie" else "series"
+    meta = await _cinemeta_meta(kind, imdb_id)
 
     title = meta.get("name") or meta.get("title")
 
