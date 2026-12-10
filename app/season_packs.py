@@ -13,6 +13,14 @@ A pack is a release for one or more whole seasons rather than an episode:
 
 A name with an episode marker (S03E01, 3x01) is an episode release, not a
 pack.
+
+Russian trackers (RuTracker style) write the season and episodes in words:
+
+    Название / Title / Сезон: 1 / Серии: 1-30 из 30 [2021 WEB-DL 1080p]
+
+"Сезон: 1" is season 1 and "Серии: 1-30 из 30" episodes 1-30 of 30. Such
+a release is a pack covering only the episodes it lists; "Серии: 5 из 30"
+is a single episode, not a pack.
 """
 
 from __future__ import annotations
@@ -28,22 +36,51 @@ _EPISODE_MARKER = re.compile(
     re.IGNORECASE,
 )
 
-_SEASON_WORD = r"(?:seasons?|saisons?|temporadas?|stagion[ei])"
+_SEASON_WORD = r"(?:seasons?|saisons?|temporadas?|stagion[ei]|сезон[ыа]?)"
 
 # S01-S03, S01-03, S01 - S03, S01.S03 (a range of season tokens)
 _S_RANGE = re.compile(
     r"(?<![a-z0-9])s(\d{1,2})(?:[ ._]*(?:-|to|a)[ ._]*s?|[ ._-]*s)(\d{1,2})(?![0-9a-z])",
     re.IGNORECASE,
 )
-# Season 1-3, Seasons 1 to 3, Saison 1 a 3
+# Season 1-3, Seasons 1 to 3, Saison 1 a 3, Сезон: 1-3
 _WORD_RANGE = re.compile(
-    rf"(?<![a-z0-9]){_SEASON_WORD}[ ._-]*(\d{{1,2}})[ ._-]*(?:-|to|a|&|and)[ ._-]*(\d{{1,2}})(?![0-9])",
+    rf"(?<![a-z0-9]){_SEASON_WORD}[ ._:-]*(\d{{1,2}})[ ._-]*(?:-|to|a|&|and)[ ._-]*(\d{{1,2}})(?![0-9])",
     re.IGNORECASE,
 )
 # S03 (on its own, not S03E01)
 _S_SINGLE = re.compile(r"(?<![a-z0-9])s(\d{1,2})(?![0-9a-z])", re.IGNORECASE)
 # Season 3, Saison 03
-_WORD_SINGLE = re.compile(rf"(?<![a-z0-9]){_SEASON_WORD}[ ._-]*(\d{{1,2}})(?![0-9])", re.IGNORECASE)
+_WORD_SINGLE = re.compile(rf"(?<![a-z0-9]){_SEASON_WORD}[ ._:-]*(\d{{1,2}})(?![0-9])", re.IGNORECASE)
+
+# Серии: 1-30 из 30 / Серия: 5 / Серии: 1-10 (Russian tracker episode lists)
+_RU_EPISODES = re.compile(
+    r"(?<![а-яё0-9])сери[ияй][ \t]*:?[ \t]*(\d{1,4})(?:[ \t]*-[ \t]*(\d{1,4}))?",
+    re.IGNORECASE,
+)
+
+
+def listed_episodes(title: str | None) -> tuple[int, int] | None:
+    """First and last episode a Russian-style "Серии: A-B" lists, if any."""
+
+    match = _RU_EPISODES.search(str(title or ""))
+    if not match:
+        return None
+    first = int(match.group(1))
+    last = int(match.group(2) or first)
+    return (first, last) if first <= last else None
+
+
+def listed_single_episode(title: str | None) -> tuple[int, int] | None:
+    """(season, episode) for a Russian-style single-episode release name."""
+
+    episodes = listed_episodes(title)
+    if not episodes or episodes[0] != episodes[1]:
+        return None
+    seasons = {int(m.group(1)) for m in _WORD_SINGLE.finditer(str(title or ""))}
+    if len(seasons) != 1:
+        return None
+    return seasons.pop(), episodes[0]
 
 _COMPLETE_SERIES = re.compile(
     r"(?<![a-z0-9])(?:complete[ ._-]*(?:series|collection|box[ ._-]*set)|series[ ._-]*complete|"
@@ -61,7 +98,7 @@ def pack_seasons(title: str | None) -> frozenset[int] | None:
 
     title = str(title or "")
 
-    if not title or _EPISODE_MARKER.search(title):
+    if not title or _EPISODE_MARKER.search(title) or listed_single_episode(title):
         return None
 
     seasons: set[int] = set()
@@ -91,21 +128,36 @@ def is_season_pack(title: str | None) -> bool:
     return pack_seasons(title) is not None
 
 
-def pack_covers_season(title: str | None, season: str | int | None) -> bool:
-    """True if ``title`` is a season pack that includes ``season``."""
+def pack_covers_season(
+    title: str | None,
+    season: str | int | None,
+    episode: str | int | None = None,
+) -> bool:
+    """
+    True if ``title`` is a season pack that includes ``season`` (and, when
+    the pack lists its episodes, ``episode``).
+    """
 
     seasons = pack_seasons(title)
 
     if seasons is None:
         return False
 
-    if seasons is ALL_SEASONS:
-        return True
+    if seasons is not ALL_SEASONS:
+        try:
+            if int(season) not in seasons:
+                return False
+        except (TypeError, ValueError):
+            return False
 
-    try:
-        return int(season) in seasons
-    except (TypeError, ValueError):
-        return False
+    episodes = listed_episodes(title)
+    if episodes is not None and episode is not None:
+        try:
+            return episodes[0] <= int(episode) <= episodes[1]
+        except (TypeError, ValueError):
+            return False
+
+    return True
 
 
 # ---------------------------------------------------------

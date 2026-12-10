@@ -6,6 +6,8 @@ Docs: https://api.real-debrid.com/
 
 import logging
 
+import httpx
+
 from app.config import get_settings
 from app.debrid.base import DebridClient, file_entry
 from app.http_client import http_session
@@ -78,6 +80,9 @@ class RealDebridClient(DebridClient):
                 if t.get("status") == "downloaded"
             }
         except Exception as exc:
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 403):
+                # Invalid or expired token (403: account locked or no premium).
+                self.key_rejected = True
             logger.warning("Real-Debrid library lookup failed: %s", type(exc).__name__)
             ready = set()
 
