@@ -10,7 +10,7 @@ import unicodedata
 from app import anime
 from app.filtering.matchers import NON_LANGUAGE_TAGS, detect_languages
 from app.models import TorrentResult
-from app.season_packs import pack_covers_season
+from app.season_packs import listed_single_episode, pack_covers_season
 
 logger = logging.getLogger(__name__)
 
@@ -243,14 +243,18 @@ def _episode_matches(
         rf"\b{season_num}x{episode_num}\b",
     ]
 
-    return any(
+    if any(
         re.search(
             pattern,
             normalized,
             re.IGNORECASE,
         )
         for pattern in patterns
-    )
+    ):
+        return True
+
+    # Russian trackers: "Сезон: 1 / Серии: 5 из 30".
+    return listed_single_episode(title) == (season_num, episode_num)
 
 
 # ---------------------------------------------------------
@@ -735,6 +739,35 @@ def _is_localized_release_of_request(
     return False
 
 
+def _title_variants(result_title: str) -> list[str]:
+    """
+    The release name, plus each part of a Russian-tracker style name that
+    lists several titles separated by " / ":
+
+        В Имперский колледж поступает ученица / A Female Student Arrives at
+        the Imperial College / Guo Zi Jian Lai Le Ge Nv Di Zi / Сезон: 1 / ...
+
+    The English title sits in the middle there, never at the start.
+    """
+
+    if " / " not in result_title:
+        return [result_title]
+
+    # The year and quality come once, in brackets at the end: give every
+    # part its own copy, so "Dune: Part Two" is read with "[2024, ...]".
+    tail = re.search(r"\[[^\]]*\]", result_title)
+    variants = [result_title]
+    for part in result_title.split(" / "):
+        # A part cut off inside "(Director / Director)" loses the open bracket.
+        part = re.sub(r"\s*\([^)]*$", "", part).strip()
+        if not part:
+            continue
+        if tail and tail.group(0) not in part:
+            part = f"{part} {tail.group(0)}"
+        variants.append(part)
+    return variants
+
+
 def _matches_main_title(result: TorrentResult, query: str, result_title: str) -> bool:
     """
     Series releases often leave out a subtitle: "Don't F**k with Cats
@@ -816,7 +849,7 @@ def result_matches_request(
         if anime.episode_matches(release, int(season), int(episode)):
             return True
 
-        if pack_covers_season(release, season):
+        if pack_covers_season(release, season, episode):
             return True
 
         logger.debug("EPISODE FILTER REJECT [anime]: E%s -> %r", episode, result_title)
@@ -828,8 +861,9 @@ def result_matches_request(
 
     if media_type == "series":
         if not any(
-            _title_matches_series(title, result_title)
+            _title_matches_series(title, variant)
             for title in titles
+            for variant in _title_variants(result_title)
         ) and not _matches_main_title(result, query, result_title):
             if _is_localized_release_of_request(
                 result, result_title, media_type, season, episode, year
@@ -852,7 +886,7 @@ def result_matches_request(
             # Season packs for the requested season are kept here; the
             # "Allow season packs" setting decides later whether they're
             # shown, and playback picks the episode's file from the pack.
-            if pack_covers_season(result_title, season):
+            if pack_covers_season(result_title, season, episode):
                 logger.debug("SEASON PACK ACCEPT: S%s -> %r", season, result_title)
                 return True
 
@@ -874,7 +908,7 @@ def result_matches_request(
         if not any(
             _title_matches_movie(
                 title,
-                result_title,
+                variant,
                 # A year-like number in the title ("Blade Runner 2049",
                 # "Wonder Woman 1984") is not the release year; with the
                 # catalogue year known, check against that instead.
@@ -882,6 +916,7 @@ def result_matches_request(
                 catalog_year=year,
             )
             for title in titles
+            for variant in _title_variants(result_title)
         ):
             if _is_localized_release_of_request(
                 result, result_title, media_type, season, episode, year

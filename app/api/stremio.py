@@ -547,7 +547,7 @@ async def _stream(
         def episode_filter(torrent) -> bool:
             title = getattr(torrent, "title", "")
             return matches_episode(title, season, episode) or (
-                allow_packs and pack_covers_season(title, season)
+                allow_packs and pack_covers_season(title, season, episode)
             )
 
     try:

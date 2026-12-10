@@ -1,3 +1,12 @@
+# Cauldron v1.2.5
+
+## Fixes
+- **Russian-tracker releases match.** Releases from Russian trackers (RuTracker style) list several titles separated by ` / ` with the English one in the middle, and write the season and episodes in Russian: `Название / Title / Сезон: 1 / Серии: 1-30 из 30 [2021 WEB-DL 1080p]`. Cauldron used to reject them because it expects the title first and only understands `S01`, `Season 1` and similar. Now:
+  - Each ` / `-separated title in the name is checked, for series and movies.
+  - `Сезон: N` is read as the season, and `Серии: A-B` as the episodes the pack covers. A partial pack (`Серии: 1-10 из 30`) is only offered for episodes 1-10, and `Серии: 5 из 30` counts as a single episode, not a pack.
+  - Full-season packs are still only shown when **Allow season packs** is on.
+- **Invalid Real-Debrid key notice.** If Real-Debrid rejects your API key (invalid, expired, or an account without premium), the stream list now starts with a notice telling you to add a current key on the setup page, as TorBox already does.
+
 # Cauldron v1.2.4
 
 ## Fixes

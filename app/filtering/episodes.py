@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 
+from app.season_packs import listed_single_episode
+
 # Any season marker, to reject a bare episode number that names another season.
 _SEASON_MARKER = re.compile(r"(?<![a-z0-9])(?:s|season[ ._-]*)0*(\d{1,2})(?![0-9])", re.IGNORECASE)
 
@@ -75,6 +77,10 @@ def title_matches_episode(title: str | None, season: int, episode: int) -> bool:
     title = str(title or "")
 
     if any(pattern.search(title) for pattern in _exact_patterns(season, episode)):
+        return True
+
+    # Russian trackers: "Сезон: 1 / Серии: 5 из 30".
+    if listed_single_episode(title) == (season, episode):
         return True
 
     if any(
