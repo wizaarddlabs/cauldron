@@ -787,6 +787,35 @@ def _matches_main_title(result: TorrentResult, query: str, result_title: str) ->
     return _title_matches_series(main, result_title)
 
 
+_MAX_OWNER_PREFIX_WORDS = 3
+
+
+def _matches_after_owner_prefix(
+    result: TorrentResult, titles: list[str], result_title: str
+) -> bool:
+    """
+    Some shows are released under their owner's name: "Tyler Perrys Sistas
+    S10E22" for "Sistas", "Marvels Daredevil S01E01" for "Daredevil".
+    Accepted only from IMDb-ID-backed sources, which searched for this very
+    show, and only when the prefix is one to three words ending in a
+    possessive ("Perrys", "Perry's") directly before the title.
+    """
+
+    if getattr(result, "source", "") not in ID_BACKED_SOURCES:
+        return False
+
+    # A leading group or site tag such as "[EZTV]" isn't part of the name.
+    tokens = _title_tokens(re.sub(r"^\s*\[[^\]]*\]\s*", "", result_title))
+    for words in range(1, min(_MAX_OWNER_PREFIX_WORDS, len(tokens) - 1) + 1):
+        owner = tokens[words - 1]
+        if len(owner) < 3 or not owner.endswith("s") or _EPISODE_MARKER.match(owner):
+            continue
+        rest = " ".join(tokens[words:])
+        if any(_title_matches_series(title, rest) for title in titles):
+            return True
+    return False
+
+
 def result_matches_request(
     result: TorrentResult,
     query: str,
@@ -864,7 +893,9 @@ def result_matches_request(
             _title_matches_series(title, variant)
             for title in titles
             for variant in _title_variants(result_title)
-        ) and not _matches_main_title(result, query, result_title):
+        ) and not _matches_main_title(
+            result, query, result_title
+        ) and not _matches_after_owner_prefix(result, titles, result_title):
             if _is_localized_release_of_request(
                 result, result_title, media_type, season, episode, year
             ):

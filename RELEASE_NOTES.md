@@ -1,3 +1,11 @@
+# Cauldron v1.2.6
+
+## Fixes
+- Shows released under their owner's name now find streams. "Tyler Perrys Sistas S10E22" is accepted for Sistas, and "Marvels Daredevil S01E01" for Daredevil. This applies only to sources that search by IMDb ID (EZTV, Comet, MediaFusion, Zilean), only to a prefix of one to three words ending in a possessive, and the season and episode must still match.
+
+## Dependencies
+- fastapi 0.166.0, uvicorn 0.56.0, pydantic-settings 2.16.4, cryptography 51.0.1.
+
 # Cauldron v1.2.5
 
 ## Fixes
