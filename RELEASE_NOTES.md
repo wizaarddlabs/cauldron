@@ -1,3 +1,8 @@
+# Cauldron v1.2.7
+
+## Fixes
+- Shows requested as "anime" with an IMDb ID now get the right episode. Some catalogs and AIOStreams send regular shows that way, for example `anime/tt0452046:2:8` for Criminal Minds S2E8. Cauldron dropped the season and episode for these requests and returned every episode of the show (165 streams for that request). They're now handled as series. Requests with Kitsu IDs (`kitsu:...`) still use the anime path.
+
 # Cauldron v1.2.6
 
 ## Fixes

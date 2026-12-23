@@ -434,6 +434,12 @@ async def _stream(
     # MEDIA
     # -----------------------------------------------------
 
+    if type == anime.ANIME and not id.startswith("kitsu:"):
+        # Some catalogs send regular shows as "anime" with an IMDb ID
+        # ("tt0452046:2:8"). Without this the season and episode were dropped
+        # and every episode of the show was returned.
+        type = "series"
+
     try:
         media = (
             # Anime catalogs (Anime Kitsu) send Kitsu IDs, for any type.
