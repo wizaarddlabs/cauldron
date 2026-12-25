@@ -1,3 +1,11 @@
+# Cauldron v1.2.8
+
+## New
+- **linux/arm64 images.** `ghcr.io/wizaarddlabs/cauldron` is now published for linux/arm64 as well as linux/amd64, so it runs on a Raspberry Pi 4/5, Apple Silicon hosts and ARM cloud servers. Docker picks the right image automatically, so you don't need to change the tag.
+
+## Build
+- Pull requests also build and start the arm64 image, so an arm64-only failure shows up before release.
+
 # Cauldron v1.2.7
 
 ## Fixes
