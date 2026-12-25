@@ -20,6 +20,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -39,4 +42,25 @@ jobs:
             sleep 2
           done
           docker logs cauldron
+          exit 1
+
+      # Releases also publish linux/arm64: build it and start it under QEMU,
+      # so an arm64-only failure shows up here and not on main.
+      - name: Build arm64 image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          tags: cauldron:pr-arm64
+
+      - name: Smoke test arm64
+        run: |
+          docker run -d --name cauldron-arm64 --platform linux/arm64 -p 8001:8000 cauldron:pr-arm64
+          for i in $(seq 60); do
+            curl -fsS http://127.0.0.1:8001/health && exit 0
+            sleep 2
+          done
+          docker logs cauldron-arm64
           exit 1

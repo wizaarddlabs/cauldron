@@ -64,7 +64,7 @@ the README.
 ### Image-based deploys
 
 The app service runs the image that CI publishes to
-`ghcr.io/wizaarddlabs/cauldron` (public, linux/amd64). Choose the tag with
+`ghcr.io/wizaarddlabs/cauldron` (public, linux/amd64 and linux/arm64). Choose the tag with
 `CAULDRON_VERSION` in `.env`: `latest` follows `main`; pin a release such as
 `0.5.1` to upgrade only when you change it. To update:
 

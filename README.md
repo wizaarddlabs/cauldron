@@ -387,7 +387,7 @@ http://localhost:8000
 ```
 
 The default stack runs the published image
-`ghcr.io/wizaarddlabs/cauldron` (linux/amd64) and Redis. `CAULDRON_VERSION` in
+`ghcr.io/wizaarddlabs/cauldron` (linux/amd64 and linux/arm64) and Redis. `CAULDRON_VERSION` in
 `.env` picks the tag (`latest` follows `main`; pin e.g. `0.5.1`). Update with
 `docker compose pull app && docker compose up -d`, or build this checkout
 instead with `docker compose up -d --build`.
