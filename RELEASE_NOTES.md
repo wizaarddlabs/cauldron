@@ -1,3 +1,13 @@
+# Cauldron v1.2.9
+
+## Dependencies
+- rapidfuzz 3.14.7 → 4.0.1 (major version; used for fuzzy title matching, behaviour unchanged in tests)
+- fastapi 0.168.1 → 0.168.4
+- python-multipart 0.0.34 → 0.0.37
+- Dev only: ruff 0.17.8, httpx2 2.18.2
+
+No functional changes.
+
 # Cauldron v1.2.8
 
 ## New
