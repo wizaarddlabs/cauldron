@@ -1,3 +1,10 @@
+# Cauldron v1.2.10
+
+## Fixes
+- EZTV now searches for the requested show. It was sent the IMDb ID with its "tt" prefix, which EZTV's API doesn't accept, so it returned its 50 newest uploads for every show and real episodes were missed. The ID is now sent as a number.
+- EZTV results are kept only when their IMDb ID matches the requested show, so unrelated torrents can't get through the looser matching given to sources that search by IMDb ID.
+- Removed the EZTV fallback that scanned the newest uploads by title, which almost never found anything.
+
 # Cauldron v1.2.9
 
 ## Dependencies

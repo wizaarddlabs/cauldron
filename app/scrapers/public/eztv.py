@@ -12,6 +12,46 @@ logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
+_BASE_URL = "https://eztvx.to/api/get-torrents"
+_HASH = re.compile(r"magnet:\?xt=urn:btih:([a-fA-F0-9]{40})")
+
+
+def _imdb_number(imdb_id: str | None) -> str | None:
+    """
+    "tt0452046" -> "452046". EZTV's API takes the IMDb number without the
+    "tt" prefix or leading zeros; given anything else it ignores the
+    filter and returns its newest torrents for every show.
+    """
+
+    if not imdb_id:
+        return None
+    match = re.fullmatch(r"(?:tt)?0*(\d+)", imdb_id.strip())
+    return match.group(1) if match else None
+
+
+def _to_result(torrent: dict) -> TorrentResult | None:
+    title = torrent.get("title") or ""
+    magnet = torrent.get("magnet_url") or ""
+    match = _HASH.search(magnet)
+    if not title or not match:
+        return None
+
+    size_bytes = torrent.get("size_bytes")
+    if isinstance(size_bytes, str):
+        size_bytes = int(size_bytes) if size_bytes.isdigit() else None
+
+    return TorrentResult(
+        title=title,
+        info_hash=match.group(1).lower(),
+        magnet=magnet,
+        size_bytes=size_bytes,
+        seeders=torrent.get("seeds") or 0,
+        leechers=torrent.get("peers") or 0,
+        source="eztv",
+        indexer="EZTV",
+        quality=extract_quality(title),
+    )
+
 
 class EztvMixin:
     """Adds ``_search_eztv`` to :class:`PublicScraper`."""
@@ -23,265 +63,34 @@ class EztvMixin:
         queries: list[str],
         imdb_id: str | None = None,
     ) -> list[TorrentResult]:
+        # EZTV can only be searched by IMDb ID: without one there is no
+        # query that returns this show rather than the newest uploads.
+        wanted = _imdb_number(imdb_id)
+        if not wanted:
+            return []
 
-        results = []
-
+        results: list[TorrentResult] = []
         try:
-            async with http_session(
-                source="eztv",
-                timeout=self.timeout
-            ) as client:
-
-                base_url = (
-                    "https://eztvx.to/api/get-torrents"
+            async with http_session(source="eztv", timeout=self.timeout) as client:
+                resp = await client.get(
+                    _BASE_URL, params={"imdb_id": wanted, "limit": 100}
                 )
+                if resp.status_code != 200:
+                    return []
 
-                if imdb_id:
-
+                for torrent in resp.json().get("torrents") or []:
+                    # The API falls back to its newest uploads when it
+                    # doesn't know the ID: keep only this show's torrents.
+                    if _imdb_number(str(torrent.get("imdb_id") or "")) != wanted:
+                        continue
                     try:
-                        params = {
-                            "imdb_id": imdb_id,
-                            "limit": 50,
-                        }
-
-                        resp = await client.get(
-                            base_url,
-                            params=params,
-                        )
-
-                        if resp.status_code == 200:
-
-                            data = resp.json()
-
-                            torrents = data.get(
-                                "torrents",
-                                [],
-                            )
-
-                            for torrent in torrents:
-
-                                try:
-                                    title = torrent.get(
-                                        "title",
-                                        "",
-                                    )
-
-                                    magnet = torrent.get(
-                                        "magnet_url",
-                                        "",
-                                    )
-
-                                    hash_str = torrent.get(
-                                        "hash",
-                                        "",
-                                    )
-
-                                    size_bytes = torrent.get(
-                                        "size_bytes"
-                                    )
-
-                                    seeds = torrent.get(
-                                        "seeds",
-                                        0,
-                                    )
-
-                                    peers = torrent.get(
-                                        "peers",
-                                        0,
-                                    )
-
-                                    if (
-                                        not magnet
-                                        or not hash_str
-                                    ):
-                                        continue
-
-                                    magnet_match = re.search(
-                                        r"magnet:\?xt=urn:btih:"
-                                        r"([a-fA-F0-9]{40})",
-                                        magnet,
-                                    )
-
-                                    if not magnet_match:
-                                        continue
-
-                                    info_hash = (
-                                        magnet_match
-                                        .group(1)
-                                        .lower()
-                                    )
-
-                                    if isinstance(
-                                        size_bytes,
-                                        str,
-                                    ):
-                                        try:
-                                            size_bytes = int(
-                                                size_bytes
-                                            )
-
-                                        except ValueError:
-                                            size_bytes = None
-
-                                    results.append(
-                                        TorrentResult(
-                                            title=title,
-                                            info_hash=info_hash,
-                                            magnet=magnet,
-                                            size_bytes=size_bytes,
-                                            seeders=seeds,
-                                            leechers=peers,
-                                            source="eztv",
-                                            indexer="EZTV",
-                                            quality=extract_quality(
-                                                title
-                                            ),
-                                        )
-                                    )
-
-                                except Exception:
-
-                                    logger.debug("Skipping unparseable EZTV result", exc_info=True)
-
-                                    continue
-
+                        result = _to_result(torrent)
                     except Exception:
-
-                        logger.warning("EZTV search failed", exc_info=True)
-
-                if not results:
-
-                    for query in queries[:2]:
-
-                        try:
-                            params = {
-                                "limit": 50
-                            }
-
-                            resp = await client.get(
-                                base_url,
-                                params=params,
-                            )
-
-                            if resp.status_code != 200:
-                                continue
-
-                            data = resp.json()
-
-                            torrents = data.get(
-                                "torrents",
-                                [],
-                            )
-
-                            for torrent in torrents:
-
-                                try:
-                                    title = torrent.get(
-                                        "title",
-                                        "",
-                                    ).lower()
-
-                                    query_lower = (
-                                        query.lower()
-                                    )
-
-                                    if (
-                                        query_lower
-                                        not in title
-                                    ):
-                                        continue
-
-                                    magnet = torrent.get(
-                                        "magnet_url",
-                                        "",
-                                    )
-
-                                    hash_str = torrent.get(
-                                        "hash",
-                                        "",
-                                    )
-
-                                    size_bytes = torrent.get(
-                                        "size_bytes"
-                                    )
-
-                                    seeds = torrent.get(
-                                        "seeds",
-                                        0,
-                                    )
-
-                                    peers = torrent.get(
-                                        "peers",
-                                        0,
-                                    )
-
-                                    if (
-                                        not magnet
-                                        or not hash_str
-                                    ):
-                                        continue
-
-                                    magnet_match = re.search(
-                                        r"magnet:\?xt=urn:btih:"
-                                        r"([a-fA-F0-9]{40})",
-                                        magnet,
-                                    )
-
-                                    if not magnet_match:
-                                        continue
-
-                                    info_hash = (
-                                        magnet_match
-                                        .group(1)
-                                        .lower()
-                                    )
-
-                                    if isinstance(
-                                        size_bytes,
-                                        str,
-                                    ):
-                                        try:
-                                            size_bytes = int(
-                                                size_bytes
-                                            )
-
-                                        except ValueError:
-                                            size_bytes = None
-
-                                    results.append(
-                                        TorrentResult(
-                                            title=torrent.get(
-                                                "title",
-                                                "",
-                                            ),
-                                            info_hash=info_hash,
-                                            magnet=magnet,
-                                            size_bytes=size_bytes,
-                                            seeders=seeds,
-                                            leechers=peers,
-                                            source="eztv",
-                                            indexer="EZTV",
-                                            quality=extract_quality(
-                                                torrent.get(
-                                                    "title",
-                                                    "",
-                                                )
-                                            ),
-                                        )
-                                    )
-
-                                except Exception:
-
-                                    logger.debug("Skipping unparseable EZTV result", exc_info=True)
-
-                                    continue
-
-                        except Exception:
-                            logger.debug("Skipping unparseable EZTV result", exc_info=True)
-                            continue
-
+                        logger.debug("Skipping unparseable EZTV result", exc_info=True)
+                        continue
+                    if result:
+                        results.append(result)
         except Exception:
-
             logger.warning("EZTV search failed", exc_info=True)
 
         return results
