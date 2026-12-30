@@ -1,3 +1,8 @@
+# Cauldron v1.2.11
+
+## Improvements
+- EZTV now finds older episodes of long-running shows. EZTV lists a show's torrents newest first, 100 at a time, so older seasons were out of reach. Cauldron now keeps fetching pages until it reaches releases older than the requested episode, up to 5 pages (about 500 releases). Recent episodes still take a single request.
+
 # Cauldron v1.2.10
 
 ## Fixes
