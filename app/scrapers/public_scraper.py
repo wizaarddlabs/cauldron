@@ -165,7 +165,7 @@ class PublicScraper(
             (
                 "eztv",
                 settings.eztv_enabled and media_type == "series",
-                lambda: self._search_eztv(queries, imdb_id),
+                lambda: self._search_eztv(queries, imdb_id, season, episode),
             ),
             (
                 "knaben",
