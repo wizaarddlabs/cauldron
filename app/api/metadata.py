@@ -205,6 +205,8 @@ async def resolve_media(type_: str, id_: str):
     logger.info("Aliases: %s", aliases)
     logger.info("Season: %s", season)
     logger.info("Episode: %s", episode)
+    if type_ == "movie" and meta.get("released"):
+        logger.info("Released: %s", meta.get("released"))
 
     return {
         "type": type_,
@@ -215,4 +217,6 @@ async def resolve_media(type_: str, id_: str):
         "season": season,
         "episode": episode,
         "exists": exists,
+        # Cinemeta's release date ("2026-12-18T00:00:00.000Z"), if it has one.
+        "released": meta.get("released"),
     }
