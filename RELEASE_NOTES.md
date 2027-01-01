@@ -1,3 +1,9 @@
+# Cauldron v1.2.12
+
+## Fixes
+- Trailers are no longer offered as the film. Releases named as a trailer or teaser (including "трейлер", "tráiler" and "bande-annonce") are hidden unless the title asked for contains that word.
+- Fake WEB-DLs of films still in cinemas are hidden. For 30 days after a film's release date, releases claiming a home-video source (WEB-DL, WEB, WEBRip, BluRay, BDRip, DVDRip, HDRip) are hidden when cam, telesync or telecine copies exist for it, which shows the film opened in cinemas. Films released straight to streaming have no cams, so their WEB-DLs stay. The release date comes from Cinemeta; without one nothing is hidden.
+
 # Cauldron v1.2.11
 
 ## Improvements

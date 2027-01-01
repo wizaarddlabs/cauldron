@@ -27,6 +27,7 @@ from app.config import get_settings
 from app.config_store import load_config
 from app.debrid.base import EpisodeNotInPack, NoVideoFile
 from app.debrid.factory import get_debrid_client
+from app.filtering import prerelease
 from app.filtering.episodes import is_multi_episode, title_matches_episode
 from app.logging_utils import mask_config_id, redact_value
 from app.models import CacheStatus, DebridProvider
@@ -600,6 +601,13 @@ async def _stream(
     if fakes:
         results = [torrent for torrent in results if not blocklist.is_blocked(torrent.info_hash)]
         logger.info("Hid %d known fake torrent(s)", fakes)
+
+    # Trailers, and WEB-DLs of a film that is only in cinemas so far.
+    results, trailers, premature = prerelease.drop_impossible(results, media)
+    if trailers:
+        logger.info("Hid %d trailer(s)", trailers)
+    if premature:
+        logger.info("Hid %d home-video release(s) of a film still in cinemas", premature)
 
     if not results:
         logger.info(
